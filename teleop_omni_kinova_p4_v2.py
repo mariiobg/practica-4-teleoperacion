@@ -266,7 +266,10 @@ class TeleopP4V2(Node):
         dp('omni_force_topic', '/arm/servo_cf')
         dp('omni_buttons_topic', '/arm/front')
         dp('deadman_button', 0)
-        dp('gripper_button', 1)
+        # Cada botón del Omni va en su topic (/arm/front y /arm/back, índice 0);
+        # comprobado con el Omni real el 2026-12-03.
+        dp('gripper_buttons_topic', '/arm/back')
+        dp('gripper_button', 0)
         dp('pos_scale', 1.0)
         dp('gain', GANANCIA)
         dp('deadzone', ZONA_MUERTA)
@@ -336,6 +339,12 @@ class TeleopP4V2(Node):
                            if self.enable_haptics else None)
         self.create_subscription(PoseStamped, str(g('omni_pose_topic')), self.recibir_omni, qos)
         self.create_subscription(Joy, str(g('omni_buttons_topic')), self.recibir_botones, 10)
+        self.topic_pinza = str(g('gripper_buttons_topic'))
+        self.pinza_mismo_topic = (not self.topic_pinza or
+                                  self.topic_pinza == str(g('omni_buttons_topic')))
+        self.botones_pinza = []
+        if not self.pinza_mismo_topic:
+            self.create_subscription(Joy, self.topic_pinza, self.recibir_boton_pinza, 10)
         self.create_subscription(Wrench, str(g('ft_topic')), self.recibir_fuerza, qos)
         self.create_subscription(JointState, '/joint_states', self.recibir_articulaciones, qos)
         self.tf_buffer = Buffer() if Buffer is not None else None
@@ -461,14 +470,23 @@ class TeleopP4V2(Node):
 
     def recibir_botones(self, msg):
         b = [int(x) for x in msg.buttons]
+        self.deadman_omni = 0 <= self.boton_deadman < len(b) and b[self.boton_deadman] == 1
+        if self.pinza_mismo_topic:
+            self.flanco_pinza(b, self.botones)
+        self.botones = b
 
+    def recibir_boton_pinza(self, msg):
+        b = [int(x) for x in msg.buttons]
+        self.flanco_pinza(b, self.botones_pinza)
+        self.botones_pinza = b
+
+    def flanco_pinza(self, b, antes):
+        """Al PULSAR el botón de la pinza, alterna abierta/cerrada."""
         def pulsado(lista, i):
             return 0 <= i < len(lista) and lista[i] == 1
-        self.deadman_omni = pulsado(b, self.boton_deadman)
-        if pulsado(b, self.boton_pinza) and not pulsado(self.botones, self.boton_pinza):
+        if pulsado(b, self.boton_pinza) and not pulsado(antes, self.boton_pinza):
             actual = self.objetivo_pinza if self.objetivo_pinza is not None else self.pinza
             self.objetivo_pinza = 0.0 if actual > 0.5 else 1.0
-        self.botones = b
 
     def recibir_articulaciones(self, msg):
         pos = dict(zip(msg.name, msg.position))

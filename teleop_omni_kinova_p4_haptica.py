@@ -209,7 +209,12 @@ class TeleopOmniKinova(Node):
         # botón 0 = hombre muerto (igual que ESPACIO), botón 1 = alternar pinza.
         self.declare_parameter('omni_buttons_topic', '/arm/front')
         self.declare_parameter('deadman_button', 0)
-        self.declare_parameter('gripper_button', 1)
+        # El driver sensable_phantom publica CADA botón en su topic, con un solo
+        # elemento: delantero en /arm/front y trasero en /arm/back (comprobado
+        # con el Omni real el 2026-12-03). Si gripper_buttons_topic es igual a
+        # omni_buttons_topic, se leen los dos índices del mismo mensaje.
+        self.declare_parameter('gripper_buttons_topic', '/arm/back')
+        self.declare_parameter('gripper_button', 0)
         # 0.001 si /arm/measured_cp viniera en milímetros.
         self.declare_parameter('pos_scale', 1.0)
         self.declare_parameter('gain', GANANCIA)
@@ -233,6 +238,12 @@ class TeleopOmniKinova(Node):
         self.sub_botones = self.create_subscription(
             Joy, str(self.get_parameter('omni_buttons_topic').value),
             self.recibir_botones, 10)
+        self.topic_pinza = str(self.get_parameter('gripper_buttons_topic').value)
+        self.pinza_mismo_topic = (not self.topic_pinza or self.topic_pinza ==
+                                  str(self.get_parameter('omni_buttons_topic').value))
+        self.botones_pinza = []
+        if not self.pinza_mismo_topic:
+            self.create_subscription(Joy, self.topic_pinza, self.recibir_boton_pinza, 10)
         self.sub_fuerza = self.create_subscription(
             Wrench, str(self.get_parameter('ft_topic').value),
             self.recibir_fuerza, qos_omni)
@@ -557,14 +568,23 @@ class TeleopOmniKinova(Node):
 
     def recibir_botones(self, msg):
         b = [int(x) for x in msg.buttons]
-        antes = self.botones
+        self.deadman_omni = 0 <= self.boton_deadman < len(b) and b[self.boton_deadman] == 1
+        if self.pinza_mismo_topic:
+            self.flanco_pinza(b, self.botones)
+        self.botones = b
+
+    def recibir_boton_pinza(self, msg):
+        b = [int(x) for x in msg.buttons]
+        self.flanco_pinza(b, self.botones_pinza)
+        self.botones_pinza = b
+
+    def flanco_pinza(self, b, antes):
+        """Al PULSAR el botón de la pinza, alterna abierta/cerrada."""
         def pulsado(lista, i):
             return 0 <= i < len(lista) and lista[i] == 1
-        self.deadman_omni = pulsado(b, self.boton_deadman)
         if pulsado(b, self.boton_pinza) and not pulsado(antes, self.boton_pinza):
             actual = self.objetivo_pinza if self.objetivo_pinza is not None else self.pinza
             self.objetivo_pinza = 0.0 if actual > 0.5 else 1.0
-        self.botones = b
 
     def recibir_articulaciones(self, msg):
         # El nodo del Omni también puede publicar en /joint_states: solo se
