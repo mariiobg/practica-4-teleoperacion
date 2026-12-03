@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<sdf version="1.6">
+  <model name="esfera_teleop">
+    <static>true</static>
+    <link name="esfera">
+      <collision name="collision">
+        <geometry><sphere><radius>0.075</radius></sphere></geometry>
+      </collision>
+      <visual name="visual">
+        <geometry><sphere><radius>0.075</radius></sphere></geometry>
+        <material><ambient>0.88 0.38 0.23 1</ambient><diffuse>0.88 0.38 0.23 1</diffuse></material>
+      </visual>
+    </link>
+  </model>
+</sdf>

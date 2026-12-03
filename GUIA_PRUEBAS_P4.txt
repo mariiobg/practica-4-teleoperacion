@@ -1,0 +1,395 @@
+GUÍA DE PRUEBAS — PRÁCTICA 4 (Kinova Gen3 en Gazebo + Phantom Omni real)
+=========================================================================
+Script que se prueba: /alumno/teleop_omni_kinova_p4_haptica.py
+(en el host es ~/Teleoperacion/teleop_omni_kinova_p4_haptica.py)
+
+Cómo usar esta guía:
+  - Seguid las fases en orden. No paséis a la siguiente si la anterior falla.
+  - Cada bloque "ANOTAR" es lo que me tenéis que pasar. Copiad la plantilla
+    del final, rellenadla y pegádmela tal cual.
+  - Si algo falla, copiad el texto EXACTO de la terminal (con el error).
+
+
+-------------------------------------------------------------------------
+0. CONTROLES
+-------------------------------------------------------------------------
+STYLUS DEL OMNI
+  Botón 0 (mantener)  Hombre muerto: el robot SOLO se mueve mientras está
+                      pulsado. Al pulsarlo, la posición actual del stylus
+                      pasa a ser la referencia (se puede soltar, recolocar
+                      la mano y volver a pulsar sin saltos).
+  Botón 1             Alternar pinza abierta/cerrada (con rampa suave).
+  (Cuál es el 0 y cuál el 1 lo comprobáis en la fase 2.)
+
+TECLADO (la ventana pygame tiene que tener el foco: haced clic en ella)
+  ESPACIO (mantener)  Igual que el botón 0.
+  I                   Ir a la POSICIÓN INICIAL: (0.45, 0, 0.45) m con la
+                      pinza HACIA ABAJO. Se hace SOLA al arrancar el script
+                      (~25 s, sin pulsar nada). Botón 0/ESPACIO la cancela.
+                      Para no hacerla al arrancar: -p home_on_start:=false
+  O                   Mantener la pinza hacia abajo (ON/OFF). Se activa
+                      sola al llegar a la posición inicial; se aplica
+                      mientras se mantiene botón 0 / ESPACIO.
+  R                   Fijar la posición actual del Omni como referencia.
+  F / G (mantener)    Abrir / cerrar la pinza poco a poco.
+  B                   Tarar el sensor de fuerza. SOLO con el robot quieto y
+                      SIN tocar nada.
+  H                   Armar/desarmar la háptica (solo si se lanzó con
+                      enable_haptics:=true y después de tarar con B).
+  1 / 2 / 3           Invertir el eje X / Y / Z del movimiento (también
+                      desarma la háptica).
+  + / -               Retardo simulado +50 / -50 ms (máx. 300). Con
+                      retardo > 0 la háptica se apaga sola.
+  J/L, Y/K, U/M       Offset VISUAL X/Y/Z del marcador (no mueve el robot).
+  P                   Guardar axis_map y offset en /alumno/gravity_well_config.json
+  ESC                 Parar el robot, mandar fuerza cero y salir.
+
+QUÉ MUESTRA LA VENTANA
+  ESTADO DEL CONTROL   PARADO / MOVIMIENTO HABILITADO / SIN DATOS del Phantom
+  Bloque central       Por eje: posición del Omni, referencia, velocidad
+                       enviada, signo y posición del EXTREMO del Kinova
+                       (end_effector_link en base_link).
+                       "CONTACTO: bloqueado el avance..." en rojo si toca algo.
+  Bloque sensores      Articulaciones 1-7 (rad), fuerza bruta de la muñeca
+                       (bracelet_link), fuerza del ENTORNO en base_link
+                       (tras tarar), pinza, estado de la háptica, residuo (N)
+                       y fuerza que se manda al Omni (N).
+  Línea roja abajo     Errores de TF (si aparece, la háptica se bloquea).
+
+
+-------------------------------------------------------------------------
+1. PREPARACIÓN (una vez)
+-------------------------------------------------------------------------
+1.1 Si probáis en OTRO ordenador (el que tiene el Omni), copiad allí la
+    carpeta entera ~/Teleoperacion (USB, scp...). Tiene que quedar:
+      ~/Teleoperacion/teleop_omni_kinova_p4_haptica.py
+      ~/Teleoperacion/objetos_teleop/anadir_objetos.sh, cubo.sdf, esfera.sdf
+
+1.2 En el host:
+      xhost +
+      ls -l /dev/ttyACM*        (solo si el Omni va por USB)
+
+1.3 T1 (host) — contenedor. Con USB añadid --device=/dev/ttyACM0:/dev/ttyACM0
+      sudo docker run --shm-size=1g --privileged --ulimit memlock=-1 \
+        --ulimit stack=67108864 --rm -it --net=host -e DISPLAY \
+        -v /tmp/.X11-unix:/tmp/.X11-unix:rw \
+        --name kinova-phantom_container --cpuset-cpus=0-3 \
+        -v $HOME/Teleoperacion:/alumno -v /run/udev:/run/udev kinova-phantom
+        --device=/dev/ttyACM0:/dev/ttyACM0
+
+    Cada terminal NUEVA (T2, T3, T4):
+      sudo docker exec -it kinova-phantom_container /bin/bash
+    y dentro, SIEMPRE:
+      source /opt/ros/jazzy/setup.bash
+      source /teleoperacion/control/install/setup.bash
+
+1.4 T1 (dentro) — Gazebo:
+      ros2 launch gen3_ft_sim gen3_ft_sim.launch.py robot_type:=gen3 \
+        dof:=7 gripper:=robotiq_2f_140 use_force_torque:=true
+    DEBE SALIR: Gazebo con el brazo estirado hacia arriba. Esperad ~15 s a
+    que aparezca "Gen3 Cartesian controller ready".
+
+1.5 T2 — Omni (como hicisteis con omni_teleop.py):
+      cd /teleoperacion/phantom && ./start_omni_USB.sh     (o start_omni_LAN.sh)
+      ros2 run sensable_phantom sensable_phantom
+    Dejad la ventana del Omni ABIERTA.
+
+1.6 T3 — objetos:
+      bash /alumno/objetos_teleop/anadir_objetos.sh
+    DEBE SALIR: en Gazebo, un cubo azul (x=0.52, y=+0.16) y una esfera
+    naranja (x=0.54, y=-0.16) en el suelo, delante del robot.
+    Si no aparecen: copiad el error. Alternativa manual:
+      ros2 run ros_gz_sim create -world default -name cubo_teleop \
+        -file /alumno/objetos_teleop/cubo.sdf -x 0.52 -y 0.16 -z 0.06
+
+>>> ANOTAR (fase 1)
+
+ [1a] ¿Gazebo + robot OK? ¿Algún error rojo en T1?
+	a simple vista todo funciona puta madre pero nos ha salido este error en la T1
+	[Err] [Physics.cc:1906] Attempting to create a mimic constraint for joint [left_inner_finger_joint] but the chosen physics engine does not support mimic constraints, so no constraint will be created.
+
+  [1b] ¿Aparecieron cubo y esfera? (si no, el error)
+  	Si, aparecen
+  [1c] ¿USB o LAN?
+  	USB
+
+
+-------------------------------------------------------------------------
+2. COMPROBAR TOPICS (T3, antes de lanzar nada más)
+-------------------------------------------------------------------------
+  ros2 topic list -t | grep -E "arm|wrist|tool_twist|gripper|joint_states"
+  ros2 topic info /wrist_ft
+  ros2 topic echo /wrist_ft --once
+  ros2 topic echo /arm/measured_cp --once
+  ros2 topic info /joint_states -v | grep -E "Node name|Publisher count"
+  ros2 topic echo /arm/front           (pulsad cada botón, luego Ctrl+C)
+  ros2 run tf2_ros tf2_echo base_link bracelet_link   (2-3 s, Ctrl+C)
+
+DEBE SALIR:
+  - /wrist_ft  de tipo geometry_msgs/msg/Wrench, con fuerza no nula (el
+    peso de la pinza, del orden de 10-20 N en algún eje).
+  - /arm/measured_cp con posición en METROS (valores ~0.0x-0.2). Si son
+    decenas/cientos son mm -> usaréis -p pos_scale:=0.001.
+  - /arm/front de tipo sensor_msgs/msg/Joy; al pulsar un botón cambia
+    "buttons: [1, 0]" o "[0, 1]".
+  - tf2_echo imprime una traslación y una rotación (no "frame does not exist").
+
+>>> ANOTAR (fase 2)
+  [2a] Tipo de /wrist_ft y los valores de force: x, y, z en reposo.
+  	root@joan-Thin-15-B12UC:/teleoperacion$   ros2 topic info /wrist_ft
+	Type: geometry_msgs/msg/Wrench
+	Publisher count: 1
+	Subscription count: 1
+	root@joan-Thin-15-B12UC:/teleoperacion$   ros2 topic echo /wrist_ft --once
+	A message was lost!!!
+		total count change:1
+		total count: 1---
+	A message was lost!!!
+		total count change:2
+		total count: 3---
+	A message was lost!!!
+		total count change:2
+		total count: 5---
+	force:
+	  x: 8.22645764755989e-06
+	  y: 5.2454802467135875e-05
+	  z: 7.140194187362143
+	torque:
+	  x: 0.00047503196893761525
+	  y: 0.0003211292651792221
+	  z: -2.9064479284282606e-09
+	---
+
+  [2b] Un ejemplo de position de /arm/measured_cp (¿metros o mm?).
+  	Te diria que son Metros:
+		header:
+		  stamp:
+		    sec: 1795699304
+		    nanosec: 946941609
+		  frame_id: base
+		pose:
+		  position:
+		    x: 0.0
+		    y: -0.06551071166992188
+		    z: -0.08811419677734375
+		  orientation:
+		    x: -0.20814884229889694
+		    y: 0.034537256869598736
+		    z: 0.15982868626220487
+		    w: 0.9643319077917364
+		---
+
+  [2c] Qué botón físico (delante/detrás) da buttons[0] y cuál buttons[1].
+  	Delante 1 atras 0
+  [2d] Publicadores de /joint_states (¿solo Gazebo o también el Omni?).
+  	root@joan-Thin-15-B12UC:/teleoperacion$   ros2 topic info /joint_states -v | grep -E "Node name|Publisher count"
+Publisher count: 1
+Node name: joint_state_broadcaster
+Node namespace: /
+Node name: gen3_cartesian_controller
+Node namespace: /
+Node name: robot_state_publisher
+Node namespace: /
+
+  [2e] ¿tf2_echo base_link bracelet_link funciona?
+	root@joan-Thin-15-B12UC:/teleoperacion$  ros2 run tf2_ros tf2_echo base_link bracelet_link                                        ros2 run tf2_ros tf2_echo base_link bracelet_link
+[INFO] [1795699473.959482282] [tf2_echo]: Waiting for transform base_link ->  bracelet_link: Invalid frame ID "base_link" passed to canTransform argument target_frame - frame does not exist
+At time 549.793000000
+- Translation: [0.000, -0.025, 1.126]
+- Rotation: in Quaternion (xyzw) [1.000, 0.000, -0.000, -0.000]
+- Rotation: in RPY (radian) [-3.142, 0.000, 0.000]
+- Rotation: in RPY (degree) [-180.000, 0.000, 0.000]
+- Matrix:
+  1.000  0.000 -0.000  0.000
+  0.000 -1.000  0.000 -0.025
+ -0.000 -0.000 -1.000  1.126
+  0.000  0.000  0.000  1.000
+At time 550.525000000
+- Translation: [0.000, -0.025, 1.126]
+- Rotation: in Quaternion (xyzw) [1.000, 0.000, -0.000, -0.000]
+- Rotation: in RPY (radian) [-3.142, 0.000, 0.000]
+- Rotation: in RPY (degree) [-180.000, 0.000, 0.000]
+- Matrix:
+  1.000  0.000 -0.000  0.000
+  0.000 -1.000  0.000 -0.025
+ -0.000 -0.000 -1.000  1.126
+  0.000  0.000  0.000  1.000
+At time 551.304000000
+- Translation: [0.000, -0.025, 1.126]
+- Rotation: in Quaternion (xyzw) [1.000, 0.000, -0.000, -0.000]
+- Rotation: in RPY (radian) [-3.142, 0.000, 0.000]
+- Rotation: in RPY (degree) [-180.000, 0.000, 0.000]
+- Matrix:
+  1.000  0.000 -0.000  0.000
+  0.000 -1.000  0.000 -0.025
+ -0.000 -0.000 -1.000  1.126
+  0.000  0.000  0.000  1.000
+At time 552.33000000
+- Translation: [0.000, -0.025, 1.126]
+- Rotation: in Quaternion (xyzw) [1.000, 0.000, -0.000, -0.000]
+- Rotation: in RPY (radian) [-3.142, 0.000, 0.000]
+- Rotation: in RPY (degree) [-180.000, 0.000, 0.000]
+- Matrix:
+  1.000  0.000 -0.000  0.000
+  0.000 -1.000  0.000 -0.025
+ -0.000 -0.000 -1.000  1.126
+  0.000  0.000  0.000  1.000
+^C[INFO] [1795699479.240373107] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+root@joan-Thin-15-B12UC:/teleoperacion$ 
+
+
+
+-------------------------------------------------------------------------
+3. PRUEBA SIN HÁPTICA (movimiento + interfaz)
+-------------------------------------------------------------------------
+NO tengáis omni_teleop.py ni el teleop de teclado corriendo a la vez.
+
+T4:
+  python3 /alumno/teleop_omni_kinova_p4_haptica.py
+  (si [2b] eran mm:  ... --ros-args -p pos_scale:=0.001)
+
+DEBE SALIR: ventana pygame "Teleoperación Kinova con Phantom Omni".
+  "PARADO: mantén ESPACIO para mover". Articulaciones con números, fuerza
+  muñeca con números, X/Y/Z extremo en verde (no "sin TF"). El extremo
+  debería empezar cerca de x≈0, y≈0, z≈1.1-1.2 m (brazo vertical).
+
+3.1 Mantened el botón 0 y mover el stylus DESPACIO en cada eje del Omni por
+    separado (izquierda-derecha, arriba-abajo, adelante-atrás). Mirad
+    hacia dónde va la pinza en Gazebo y cómo cambian "X/Y/Z extremo".
+    Nota: con el brazo vertical está en singularidad; si al principio
+    cuesta bajar, moveos primero hacia delante (x+) y luego bajad.
+    Si un eje va al revés, pulsad 1, 2 o 3. Si los ejes están CAMBIADOS
+    (muevo a la derecha y sube), apuntadlo: eso se arregla con axis_map.
+    PRIMERO: al lanzar el script el robot va SOLO a la posición inicial
+    (pinza hacia abajo, ~25 s; el estado dice "faltan xx cm"). NO pulséis
+    el botón 0 mientras tanto (lo cancela; si pasa, pulsad I).
+    Debe acabar en "Posición inicial alcanzada" con extremo
+    X≈+0.45 Y≈0.00 Z≈+0.45 y "O orientar abajo: ON".
+3.2 Soltad el botón 0: el robot debe pararse en seco.
+3.3 Botón 1: la pinza se cierra en ~1 s; otra vez: se abre. F/G también.
+3.4 Desconexión: con el botón 0 pulsado y moviéndose, cerrad la ventana
+    del Omni o parad sensable_phantom (Ctrl+C en T2). Debe salir
+    "SIN DATOS del Phantom" y el robot pararse. (Relanzad T2 después.)
+3.5 Retardo: pulsad + hasta 300 ms y moved. El robot debe reaccionar con
+    retraso y más lento. Volved a 0 ms con -.
+3.6 ESC: la ventana se cierra y el robot se queda quieto.
+
+>>> ANOTAR (fase 3)
+  [3a] Tabla: "muevo el stylus hacia ___ -> la pinza va hacia ___ (eje
+       base X/Y/Z, signo)" para los 3 movimientos. Signos finales 1/2/3.
+  [3b] ¿Velocidad cómoda? (lento / bien / rápido). ¿Tiembla?
+  [3c] ¿Para al soltar? ¿Pinza OK? ¿Desconexión OK? ¿Retardo se nota?
+  [3d] Posición del extremo mostrada con el brazo vertical (x, y, z).
+  [3e] ¿Hay línea roja de error abajo en la ventana? Texto exacto.
+
+
+-------------------------------------------------------------------------
+4. SENSOR DE FUERZA Y SIGNO (TODAVÍA SIN HÁPTICA)
+-------------------------------------------------------------------------
+4.0 Si el script ya estaba abierto de antes, cerradlo (ESC) y relanzadlo
+    para que coja la posición inicial (o pulsad I).
+4.1 Llevad la pinza ENCIMA del cubo, a unos 5-10 cm, y soltad el botón 0.
+    (El cubo está a la izquierda del robot visto desde detrás: Y=+0.16;
+    la esfera a la derecha: Y=-0.16. Ambos en X≈0.52.)
+4.2 Con el robot quieto y SIN tocar nada: pulsad B.
+    DEBE SALIR: "Cero de fuerza guardado". "Entorno en base_link" ≈ 0 0 0
+    (±0.5 N).
+4.3 Con el botón 0, bajad MUY despacio hasta tocar el cubo por arriba.
+    DEBE SALIR:
+      - "Entorno en base_link": Fz POSITIVA y creciente (el cubo empuja
+        la pinza hacia arriba).
+      - "CONTACTO: bloqueado el avance contra el objeto" en rojo, y el
+        robot deja de bajar aunque sigáis empujando el stylus hacia abajo.
+        Además CEDE: si aprieta > 5 N se retira despacio, así que el
+        contacto queda en unos pocos N (puede parpadear el aviso; normal).
+        (Probado en mi simulación: Fz ≈ +20 N al tocar, ~2 N después.)
+      - Podéis seguir moviéndoos en horizontal y subir.
+4.4 Repetid tocando el cubo por un LATERAL (acercándoos en +x): debe salir
+    Fx NEGATIVA.
+4.5 Deriva: el script solo traslada (la orientación no cambia), así que la
+    tara debería seguir valiendo. Lejos del cubo, tras moveros un rato,
+    "Entorno" debe seguir ≈ 0 (si deriva > 1.5 N, apuntadlo).
+
+>>> ANOTAR (fase 4)
+  [4a] Valores de "Entorno en base_link" tocando por ARRIBA (Fx Fy Fz).
+  [4b] Valores tocando por el LATERAL.
+  [4c] ¿Funciona el bloqueo por contacto? ¿Se queda "pegado" o vibra?
+  [4e] ¿Llegó solo a la posición inicial con la pinza abajo? ¿Cuánto tardó?
+  [4d] Deriva sin contacto tras moverse (N).
+  Si Fz sale NEGATIVA al tocar por arriba: en la fase 5 usaréis
+  -p haptic_sign:=-1.0  (y el bloqueo por contacto también lo usa).
+
+
+-------------------------------------------------------------------------
+5. HÁPTICA REAL (con alguien sujetando el Omni y supervisando)
+-------------------------------------------------------------------------
+Cerrad el script (ESC) y relanzadlo con háptica:
+  python3 /alumno/teleop_omni_kinova_p4_haptica.py --ros-args \
+    -p enable_haptics:=true
+  (+ -p haptic_sign:=-1.0 si [4a] salió negativa; + pos_scale si hacía falta)
+
+5.1 Pinza lejos de objetos, quieta. B. Luego H.
+    DEBE SALIR: "HAPTICA: ARMADA ...". Sin contacto, "Omni: 0.000 N" y no
+    se nota nada en la mano.
+5.2 Botón 0 y bajad despacio sobre el cubo.
+    DEBE SALIR: al contacto, "Omni:" sube hasta 0.150 N y en la mano se
+    nota un empuje HACIA ARRIBA (alejándoos del cubo).
+    Si tira HACIA el cubo: soltad botón 0 YA, pulsad H (desarmar), ESC, y
+    relanzad con el haptic_sign contrario.
+5.3 0.15 N es muy poco. Si el sentido es correcto y es estable, probad:
+      -p haptic_max_force:=0.4    y después   0.8   (tope absoluto 1.0)
+5.4 Tocad también la esfera. Soltad el botón 0 en contacto: la fuerza
+    debe desaparecer al instante.
+
+>>> ANOTAR (fase 5)
+  [5a] ¿Sentido correcto? ¿Con qué haptic_sign?
+  [5b] ¿Se nota con 0.15? ¿Con qué haptic_max_force se siente bien?
+  [5c] ¿Vibraciones / oscilaciones? ¿En qué situación?
+  [5d] ¿La fuerza desaparece al soltar el botón 0?
+
+
+-------------------------------------------------------------------------
+6. PROBLEMAS TÍPICOS
+-------------------------------------------------------------------------
+  "SIN DATOS del Phantom"      sensable_phantom no corre o el topic es otro:
+                               ros2 topic hz /arm/measured_cp
+  El robot no se mueve pero    Comprobad que nadie más publica:
+  "vx..." cambia               ros2 topic info /tool_twist_vel -v
+                               (solo debe haber 1 publicador)
+  Botones no hacen nada        Usad ESPACIO. Apuntad [2c]. Si el topic es
+                               /arm/back:  -p omni_buttons_topic:=/arm/back
+  "Sin TF bracelet_link ->     robot_state_publisher no corre: mirad T1.
+   base_link"
+  "No es posible tarar"        /wrist_ft no llega: ros2 topic hz /wrist_ft
+  Extremo "sin TF"             Igual que el anterior (TF de Gazebo).
+  No sale ventana              xhost + en el host, y -e DISPLAY en docker run.
+
+
+-------------------------------------------------------------------------
+7. PLANTILLA PARA PEGARME
+-------------------------------------------------------------------------
+Ordenador: (este / el del laboratorio)   Omni: USB / LAN
+[1a]
+[1b]
+[2a]
+[2b]
+[2c]
+[2d]
+[2e]
+[3a]  stylus derecha ->        stylus arriba ->        stylus hacia mí ->
+      signos finales:
+[3b]
+[3c]
+[3d]
+[3e]
+[4a]
+[4b]
+[4c]
+[4d]
+[4e]
+[5a]
+[5b]
+[5c]
+[5d]
+Errores (texto exacto):
+Otras observaciones:

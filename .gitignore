@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.orig.py
+*.tmp
+# Configuración local del pozo de gravedad / offsets (cada uno la suya)
+gravity_well_config.json
+# Vídeos pesados: mejor en Drive y enlazarlos desde la memoria
+*.mp4
+*.mkv
+*.webm
+.vscode/
+.idea/
