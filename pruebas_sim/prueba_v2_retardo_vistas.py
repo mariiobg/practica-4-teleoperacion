@@ -19,7 +19,7 @@ def mover(d,sec):
 def soltar(sec=0.8):
     global hab,omni
     hab=False; omni=[0,0,0]; run(sec)
-def shot(name): t.dibujar(pant,n,fu,vistas); pygame.image.save(pant,'/alumno/pruebas_sim/capturas/'+name)
+def shot(name): t.dibujar(pant,n,fu,vistas); pygame.image.save(pant,__import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)),'capturas',name))
 def r(v): return [round(c,3) for c in v] if v else v
 run(2)
 while n.homing: run(1)

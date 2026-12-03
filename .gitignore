@@ -10,3 +10,5 @@ gravity_well_config.json
 *.webm
 .vscode/
 .idea/
+# Compilación LaTeX de la memoria (el PDF final se copia a docs/memoria/)
+docs/memoria/build/
