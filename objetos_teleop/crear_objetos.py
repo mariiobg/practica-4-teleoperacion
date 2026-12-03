@@ -44,9 +44,9 @@ def sdf_objeto(o):
         inercia = (f'<inertial><mass>{m}</mass><inertia><ixx>{ixx:.6g}</ixx><iyy>{iyy:.6g}</iyy>'
                    f'<izz>{izz:.6g}</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>')
     # Rozamiento alto para poder agarrar/empujar el objeto móvil con la pinza.
-    friccion = ('<surface><friction><ode><mu>1.5</mu><mu2>1.5</mu2></ode></friction>'
-                '<contact><ode><kp>1e5</kp><kd>10</kd><max_vel>0.1</max_vel>'
-                '<min_depth>0.001</min_depth></ode></contact></surface>')
+    # Sin parámetros de contacto propios: con kp = 1e5 (contacto blando) el robot,
+    # que va en control de velocidad, atravesaba los objetos (Omni real, 2026-12-03).
+    friccion = '<surface><friction><ode><mu>1.5</mu><mu2>1.5</mu2></ode></friction></surface>'
     return (f'<?xml version="1.0"?><sdf version="1.6"><model name="{nombre}">'
             f'<static>{"true" if estatico else "false"}</static><link name="{o["nombre"]}">{inercia}'
             f'<collision name="collision"><geometry>{geo}</geometry>{friccion}</collision>'

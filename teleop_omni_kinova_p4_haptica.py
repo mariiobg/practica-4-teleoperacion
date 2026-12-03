@@ -58,6 +58,13 @@ try:
 except ImportError:  # No interrumpe la teleoperación básica.
     Buffer = TransformListener = None
 from sensor_msgs.msg import JointState, Joy
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    import guardia_topes
+except ImportError:  # sin numpy o sin el módulo: sin reflejo de tope
+    guardia_topes = None
+import agarre
 from std_msgs.msg import Float64
 
 
@@ -162,6 +169,7 @@ SUAVE = (160, 179, 201)
 AZUL = (112, 177, 246)
 VERDE = (114, 224, 164)
 ROJO = (248, 120, 120)
+AMARILLO = (245, 205, 95)
 
 
 def norma(v):
@@ -213,6 +221,9 @@ class TeleopOmniKinova(Node):
         # elemento: delantero en /arm/front y trasero en /arm/back (comprobado
         # con el Omni real el 2026-12-03). Si gripper_buttons_topic es igual a
         # omni_buttons_topic, se leen los dos índices del mismo mensaje.
+        self.declare_parameter('joint_limit_guard', True)   # reflejo de tope (guardia_topes.py)
+        self.declare_parameter('grip_detect', True)         # agarre con detección (agarre.py)
+        self.declare_parameter('grip_squeeze', agarre.APRIETE)
         self.declare_parameter('gripper_buttons_topic', '/arm/back')
         self.declare_parameter('gripper_button', 0)
         # 0.001 si /arm/measured_cp viniera en milímetros.
@@ -263,6 +274,8 @@ class TeleopOmniKinova(Node):
         self.declare_parameter('home_position', HOME_DEFECTO)
         self.enable_haptics = bool(self.get_parameter('enable_haptics').value)
         self.tool_frame = str(self.get_parameter('control_frame').value)
+        self.guardia = bool(self.get_parameter('joint_limit_guard').value) and guardia_topes is not None
+        self.aviso_tope = ''
         self.fmax_haptica = limitar(float(self.get_parameter('haptic_max_force').value),
                                     0.0, FMAX_HAPTICA_TOPE)
         self.contact_block = bool(self.get_parameter('contact_block').value)
@@ -324,6 +337,10 @@ class TeleopOmniKinova(Node):
         self.fuerza_muneca = None
         self.t_fuerza = 0.0
         self.articulaciones = []
+        self.dedo = None                   # finger_joint (rad)
+        self.agarre = (agarre.DetectorAgarre(float(self.get_parameter('grip_squeeze').value))
+                       if bool(self.get_parameter('grip_detect').value) else None)
+        self.pinza_enviada = 0.0
         self.retardo_ms = 0
         self.cola = deque(maxlen=60)
         self.ultimo_estado = 'Esperando posición del Phantom Omni...'
@@ -592,6 +609,8 @@ class TeleopOmniKinova(Node):
         pos = dict(zip(msg.name, msg.position))
         if all(n in pos for n in ARM_JOINTS):
             self.articulaciones = [(n, pos[n]) for n in ARM_JOINTS]
+        if 'finger_joint' in pos:
+            self.dedo = pos['finger_joint']
 
     def centrar(self):
         if self.omni is not None:
@@ -637,7 +656,22 @@ class TeleopOmniKinova(Node):
             w = [0.0, 0.0, 0.0]
         return w
 
+    def buscar_tf(self, frame):
+        try:
+            t = self.tf_buffer.lookup_transform(self.tool_frame, frame, Time())
+        except Exception:
+            return None, None
+        p, r = t.transform.translation, t.transform.rotation
+        return [p.x, p.y, p.z], (r.x, r.y, r.z, r.w)
+
     def enviar_velocidad(self, xyz, w=(0.0, 0.0, 0.0)):
+        self.aviso_tope = ''
+        if self.guardia and self.tf_buffer is not None and (any(xyz) or any(w)):
+            q = [v for _, v in self.articulaciones] if self.articulaciones else None
+            try:
+                xyz, w, self.aviso_tope = guardia_topes.limitar(xyz, w, q, self.buscar_tf)
+            except Exception as exc:          # noqa: BLE001  (nunca impedir la parada)
+                self.aviso_tope = f'Reflejo de tope sin calcular: {str(exc)[:40]}'
         twist = Twist()
         twist.linear.x = float(xyz[0])
         twist.linear.y = float(xyz[1])
@@ -650,8 +684,12 @@ class TeleopOmniKinova(Node):
         self.w_enviada = list(w)
 
     def enviar_pinza(self):
+        orden = self.pinza
+        if self.agarre is not None:
+            orden = self.agarre.filtrar(orden, self.dedo, time.monotonic())
+        self.pinza_enviada = orden
         msg = Float64()
-        msg.data = float(self.pinza)
+        msg.data = float(orden)
         self.pub_pinza.publish(msg)
 
     def iniciar_home(self):
@@ -848,6 +886,8 @@ def dibujar(pantalla, nodo, fuentes):
     if nodo.contacto_bloqueado:
         poner_texto(pantalla, pequeno,
                     'CONTACTO: bloqueado el avance contra el objeto', 46, 450, ROJO)
+    if nodo.aviso_tope:
+        poner_texto(pantalla, pequeno, nodo.aviso_tope[:90], 46, 470, AMARILLO)
 
     pygame.draw.rect(pantalla, PANEL, (28, 490, 970, 172), border_radius=12)
     poner_texto(pantalla, normal, 'KINOVA SIMULADO | SENSORES', 46, 503, AZUL)
@@ -861,7 +901,10 @@ def dibujar(pantalla, nodo, fuentes):
     poner_texto(pantalla, pequeno,
                 f'Fuerza muneca {nodo.ft_frame} (N): {fuerza} | Entorno en '
                 f'{nodo.tool_frame} (N): {res_txt}', 48, 573)
-    poner_texto(pantalla, pequeno, f'Pinza: {nodo.pinza:.2f} (0 abierta, 1 cerrada) | F abrir | G cerrar',
+    poner_texto(pantalla, pequeno, (f'Pinza: {nodo.pinza:.2f} (0 abierta, 1 cerrada)' +
+                (f' | OBJETO SUJETO (dedo {nodo.dedo:.2f} rad)'
+                 if nodo.agarre is not None and nodo.agarre.sujeto else '') +
+                ' | F abrir | G cerrar'),
                 48, 606)
     if nodo.pub_haptic is None:
         estado_h = 'BLOQUEADA (iniciar con -p enable_haptics:=true)'

@@ -19,8 +19,8 @@ docker ps --format '{{.Names}}' | grep -qx "$C" || { echo "El contenedor $C no e
 ENV=(-e ROS_DOMAIN_ID=88 -e GZ_PARTITION=p4sim -e SDL_VIDEODRIVER=dummy -e SDL_AUDIODRIVER=dummy)
 SRC='source /opt/ros/jazzy/setup.bash; source /teleoperacion/control/install/setup.bash'
 parar() {
-  docker exec "$C" bash -c 'pkill -f "[/]tmp/headless.launch.py" ; pkill -f "[g]z sim -s -r"; pkill -f "[_]_node:=gen3_cartesian_controller"; true' >/dev/null 2>&1 || true
-  docker exec "$C" bash -c 'for p in $(pgrep -f "[p]arameter_bridge"); do grep -qz "GZ_PARTITION=p4sim" /proc/$p/environ 2>/dev/null && kill $p; done; for p in $(pgrep -f "[r]obot_state_publisher"); do grep -qz "ROS_DOMAIN_ID=88" /proc/$p/environ 2>/dev/null && kill $p; done; true' >/dev/null 2>&1 || true
+  docker exec "$C" bash -c 'pkill -f "[/]tmp/headless.launch.py" ; pkill -f "[g]z sim -s -r"; true' >/dev/null 2>&1 || true
+  docker exec "$C" bash -c 'for p in $(pgrep -f "[p]arameter_bridge"); do grep -qz "GZ_PARTITION=p4sim" /proc/$p/environ 2>/dev/null && kill $p; done; for p in $(pgrep -f "[r]obot_state_publisher") $(pgrep -f "[g]en3_cartesian_controller"); do grep -qz "ROS_DOMAIN_ID=88" /proc/$p/environ 2>/dev/null && kill $p; done; true' >/dev/null 2>&1 || true
 }
 trap parar EXIT
 parar; sleep 2
@@ -32,7 +32,7 @@ for i in $(seq 120); do
   sleep 1
 done
 sleep 3
-if [[ "$PRUEBA" == *v2_* ]]; then
+if true; then   # objetos siempre (las pruebas de pinza y v2 los usan)
   docker exec "${ENV[@]}" "$C" bash -c "$SRC; bash $D/objetos_teleop/anadir_objetos.sh >/dev/null 2>&1"
 fi
 docker exec "${ENV[@]}" "$C" bash -c "$SRC; cd $D; timeout ${TIEMPO:-400} python3 $D/$PRUEBA ${SCRIPT:+$D/$SCRIPT}" 2>&1 \

@@ -64,6 +64,11 @@ try:
     import objetos_gazebo
 except ImportError:
     objetos_gazebo = None
+try:
+    import guardia_topes
+except ImportError:
+    guardia_topes = None
+import agarre
 
 
 # ---------------------------------------------------------------- constantes
@@ -289,6 +294,9 @@ class TeleopP4V2(Node):
         dp('objects_source', 'gazebo')  # gazebo: geometría y pose leídas de Gazebo; file: JSON
         dp('gz_world', 'default')
         dp('wave_impedance', IMPEDANCIA_ONDA)
+        dp('joint_limit_guard', True)     # reflejo de tope (guardia_topes.py), lado remoto
+        dp('grip_detect', True)           # agarre con detección (agarre.py), lado remoto
+        dp('grip_squeeze', agarre.APRIETE)
         dp('haptic_mode', 'AUTO')       # AUTO, MODELO, SENSOR u ONDAS
         # SOLO para experimentos (pruebas_sim/prueba_v2_ondas.py): permite el modo
         # SENSOR con retardo para medir por qué está bloqueado. No usar con el Omni.
@@ -303,6 +311,8 @@ class TeleopP4V2(Node):
         self.k_modelo = max(0.0, float(g('model_stiffness')))
         self.b_onda = max(1.0, float(g('wave_impedance')))
         self.sensor_con_retardo = bool(g('experimental_sensor_delay'))
+        self.guardia = bool(g('joint_limit_guard')) and guardia_topes is not None
+        self.aviso_tope = ''
         self.pos_scale = float(g('pos_scale'))
         self.gain = float(g('gain'))
         self.deadzone = max(0.0, float(g('deadzone')))
@@ -402,6 +412,10 @@ class TeleopP4V2(Node):
         self.contacto_n = 0.0
         self.contacto_bloqueado = False
         self.articulaciones = []
+        self.dedo = None
+        self.agarre = (agarre.DetectorAgarre(float(g('grip_squeeze')))
+                       if bool(g('grip_detect')) else None)
+        self.pinza_enviada = 0.0
         self.orden_remota = None
         self.t_orden_remota = 0.0
         self.w_enviada = [0.0, 0.0, 0.0]
@@ -492,6 +506,8 @@ class TeleopP4V2(Node):
         pos = dict(zip(msg.name, msg.position))
         if all(n in pos for n in ARM_JOINTS):
             self.articulaciones = [pos[n] for n in ARM_JOINTS]
+        if 'finger_joint' in pos:
+            self.dedo = pos['finger_joint']
 
     def recibir_fuerza(self, msg):
         f = [msg.force.x, msg.force.y, msg.force.z]
@@ -612,8 +628,12 @@ class TeleopP4V2(Node):
             self.v_onda = [(b * vel[i] + fe[i]) / math.sqrt(2.0 * b) for i in range(3)]
         else:
             self.v_onda = [0.0, 0.0, 0.0]
+        orden_pinza = self.pinza_remota
+        if self.agarre is not None:
+            orden_pinza = self.agarre.filtrar(orden_pinza, self.dedo, ahora)
+        self.pinza_enviada = orden_pinza
         m = Float64()
-        m.data = float(self.pinza_remota)
+        m.data = float(orden_pinza)
         self.pub_pinza.publish(m)
 
     def f_entorno_onda(self, res):
@@ -657,6 +677,13 @@ class TeleopP4V2(Node):
         return vel, w
 
     def publicar_velocidad(self, v, w):
+        self.aviso_tope = ''
+        if self.guardia and self.tf_buffer is not None and (any(v) or any(w)):
+            try:
+                v, w, self.aviso_tope = guardia_topes.limitar(v, w, self.articulaciones,
+                                                              self.buscar_tf)
+            except Exception as exc:          # noqa: BLE001  (nunca impedir la parada)
+                self.aviso_tope = f'Reflejo de tope sin calcular: {str(exc)[:40]}'
         t = Twist()
         t.linear.x, t.linear.y, t.linear.z = (float(c) for c in v)
         t.angular.x, t.angular.y, t.angular.z = (float(c) for c in w)
@@ -703,6 +730,8 @@ class TeleopP4V2(Node):
             'en_home': self.en_home,
             'home_falta': self.home_falta,
             'onda_v': self.v_onda[:],
+            'aviso_tope': self.aviso_tope,
+            'sujeto': self.agarre is not None and self.agarre.sujeto,
             'objetos': (self.lector_objetos.objetos()
                         if self.lector_objetos is not None else None),
         }
@@ -1139,8 +1168,11 @@ def dibujar(pant, nodo, fuentes, vistas):
           'pulsa B para tarar'), 26, 488, ROJO if t and t['contacto'] else TEXTO)
     if t is not None and t['bloqueo']:
         texto(pant, peq, 'CONTACTO: avance bloqueado en el robot (reflejo local)', 26, 510, ROJO)
-    texto(pant, peq, f'Pinza: orden {nodo.pinza:.2f} | aplicada {t["pinza"]:.2f}' if t
-          else f'Pinza: orden {nodo.pinza:.2f}', 26, 532)
+    elif t is not None and t.get('aviso_tope'):
+        texto(pant, peq, t['aviso_tope'][:62], 26, 510, AMARILLO)
+    texto(pant, peq, (f'Pinza: orden {nodo.pinza:.2f} | aplicada {t["pinza"]:.2f}' +
+                      (' | SUJETO' if t.get('sujeto') else '')) if t
+          else f'Pinza: orden {nodo.pinza:.2f}', 26, 532, VERDE if t and t.get('sujeto') else TEXTO)
     texto(pant, peq, f'w orientacion: {norma(t["w_real"]):.2f} rad/s' if t else '', 330, 532, SUAVE)
 
     # Háptica
