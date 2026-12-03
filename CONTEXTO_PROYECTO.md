@@ -2,7 +2,7 @@
 
 > Documento vivo. **Cualquier persona o IA (Claude, ChatGPT…) que trabaje en
 > el repo lo lee entero antes de empezar y lo actualiza al terminar**
-> (secciones 7 «Estado» y 9 «Bitácora»). Última actualización: 2026-11-26.
+> (secciones 7 «Estado» y 9 «Bitácora»). Última actualización: 2026-12-03.
 
 ## 1. Qué pide la práctica
 
@@ -200,19 +200,23 @@ objetos).
   fuerza al Omni hacia arriba (+y Omni) en los modos sensor (0.26 N) y modelo
   (0.40 N); fuerza cero al soltar el hombre muerto.
 
-### Pendiente
-1. Fases 4 y 5 de la guía con el Omni real (signo de la háptica, sensación,
-   `haptic_max_force` cómodo).
-2. Fase 5B: v2 con el Omni real (opción 2, retardo, háptica por modelo).
-3. Ajustes a partir de la plantilla: ejes/signos (`axis_map`), `pos_scale`,
-   botones, ganancias.
-4. Memoria técnica (sección 5 = base del diseño), vídeo y presentación.
-5. Punto extra: dos ordenadores (misma red, `--net=host`, mismo
-   `ROS_DOMAIN_ID`). Habría que repartir el lado remoto y el del operador o
-   usar el retardo real de la red.
-6. Mejoras posibles: leer la posición de los objetos de Gazebo en vez de
-   tenerlas fijas en el código; variables de onda como alternativa para
-   comparar; botón físico para la tara; mostrar la orientación del extremo.
+### Tablero de tareas (pendiente)
+Para coger una tarea: pon tu nombre en «Responsable», cambia el estado a
+«en curso», haz commit y push **antes de empezar** (así nadie la duplica) y
+trabaja en una rama propia. Estados: `libre` · `en curso` · `hecha` ·
+`bloqueada`.
+
+| ID | Tarea | Necesita | Responsable | Estado |
+|----|-------|----------|-------------|--------|
+| T1 | Fases 4 y 5 de la guía con el Omni real: posición inicial, tara, contacto desde arriba, signo y sensación de la háptica, `haptic_max_force` cómodo. Rellenar la plantilla de la guía y pegar los resultados en la sección 7. | Laboratorio + Omni | | libre |
+| T2 | Fase 5B: v2 con el Omni real (opción 2 sin mirar Gazebo, retardo de 0/300/1000 ms, háptica por modelo). | Laboratorio + Omni (después de T1) | | libre |
+| T3 | Ajustes con los resultados de T1/T2: `axis_map`, signos, `pos_scale`, botones, ganancias, y dejarlos como valores por defecto. | Resultados de T1 | | libre |
+| T4 | Memoria técnica: diseño de la interfaz, opciones elegidas y por qué (base: sección 5 de este documento), figuras con las capturas de `pruebas_sim/capturas/` y resultados de las pruebas. | Nada (se puede empezar ya) | | libre |
+| T5 | Vídeo demostrativo: uso de la interfaz, contacto y háptica, retardo con y sin compensación, opción 2. Guion primero. | T1, T2 | | libre |
+| T6 | Presentación para el turno de prácticas. | T4 | | libre |
+| T7 | Punto extra: operador y robot en dos ordenadores (misma red, `--net=host`, mismo `ROS_DOMAIN_ID`). Probar primero con `ros2 topic hz` entre ellos. | Dos PCs en el laboratorio | | libre |
+| T8 | Mejora: leer la posición real de los objetos de Gazebo (o generar `objects_file` desde `anadir_objetos.sh`) para que la vista y el modelo háptico de la v2 no dependan de valores fijos. Probar con `pruebas_sim/`. | Nada (sin hardware) | | libre |
+| T9 | Opcional, para la memoria: variables de onda como alternativa a la háptica por modelo y comparación con retardo. | Nada (sin hardware) | | libre |
 
 ### Limitaciones conocidas
 - La posición de los objetos está fija en la v2 (`OBJETOS_DEFECTO`, o el
@@ -224,8 +228,48 @@ objetos).
   límite (la pinza cede y vuelve a tocar); es normal.
 - La v1 solo retrasa las órdenes; el retardo completo está en la v2.
 
-## 8. Cómo colaborar (personas e IAs)
-Ver `AGENTS.md` (las mismas reglas valen para Claude, mediante `CLAUDE.md`).
+## 8. Para empezar (compañeros) y cómo colaborar
+
+Repositorio (privado): https://github.com/Halcon001/practica4-teleoperacion.
+Pide a Joan que te añada como colaborador.
+
+**1. Clonar en `~/Teleoperacion`**, que es la carpeta que el Docker monta
+como `/alumno`. Si ya existe esa carpeta, renómbrala antes.
+```bash
+git clone https://github.com/Halcon001/practica4-teleoperacion.git ~/Teleoperacion
+```
+Para clonar y hacer push, GitHub pide como contraseña un *Personal access
+token* (Settings → Developer settings → Tokens (classic), permiso `repo`),
+no la contraseña normal.
+
+**2a. Si usas Claude (Claude Code, incluido en Claude Pro)**
+```bash
+cd ~/Teleoperacion && claude
+```
+`CLAUDE.md` le carga automáticamente `AGENTS.md` y este documento. Pídele,
+por ejemplo: «lee el contexto y coge la tarea T4» o «vamos a hacer T1,
+guíame por la guía de pruebas». En claude.ai (web), en cambio, no ve el repo:
+adjunta `CONTEXTO_PROYECTO.md` y los archivos que vayas a tocar.
+
+**2b. Si usas ChatGPT**
+- **Codex** (CLI o el de chatgpt.com conectado a GitHub): lee `AGENTS.md`
+  automáticamente. Dile: «lee CONTEXTO_PROYECTO.md y coge la tarea T8».
+- **Chat normal**: no ve el repo. Pégale o adjunta primero `AGENTS.md` y
+  `CONTEXTO_PROYECTO.md` y después los archivos que vaya a modificar. Los
+  cambios los aplicas tú, los pruebas y haces commit.
+
+**3. Flujo de trabajo** (detalle en `AGENTS.md`)
+```bash
+git pull                                  # siempre antes de empezar
+git checkout -b <nombre>/<tarea>          # p. ej. ana/T4-memoria
+# ... trabajar y probar (py_compile y/o pruebas_sim) ...
+git add -A && git commit -m "T4: borrador de diseño de la interfaz"
+git push -u origin <nombre>/<tarea>       # y abrir un Pull Request en GitHub
+```
+Al acabar: actualiza la sección 7 (estado y tablero) y la 9 (bitácora).
+Reglas importantes: no contradecir la sección 2 sin pruebas; no tocar los
+límites de seguridad del Omni; decir siempre si algo está probado con el
+Omni real, en simulación o sin probar.
 
 ## 9. Bitácora (añadir al final; fecha, quién/qué IA, qué y resultado)
 - 2026-11-26 (Claude, sesión con Joan):
@@ -237,3 +281,6 @@ Ver `AGENTS.md` (las mismas reglas valen para Claude, mediante `CLAUDE.md`).
   - Creados la guía de pruebas, las pruebas automáticas en `pruebas_sim/` y
     este documento.
   - Pruebas reales hasta la fase 4 (ver sección 7).
+- 2026-12-03 (Claude, con Joan): repositorio subido a GitHub (privado);
+  añadidos el tablero de tareas (sección 7) y la guía de inicio para quienes
+  usan Claude o ChatGPT (sección 8).

@@ -15,7 +15,7 @@ Clona el repo **en `~/Teleoperacion`**, que es la carpeta que el Docker monta
 como `/alumno`:
 
 ```bash
-git clone <url-del-repo> ~/Teleoperacion
+git clone https://github.com/Halcon001/practica4-teleoperacion.git ~/Teleoperacion
 ```
 
 Después sigue la sección 1 de `GUIA_PRUEBAS_P4.txt` (contenedor, Gazebo, Omni
