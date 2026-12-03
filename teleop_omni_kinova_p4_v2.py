@@ -39,6 +39,7 @@ import json
 import math
 import os
 import random
+import sys
 import time
 from collections import deque
 
@@ -55,6 +56,14 @@ try:
     from tf2_ros import Buffer, TransformListener
 except ImportError:
     Buffer = TransformListener = None
+
+DIR_SCRIPT = os.path.dirname(os.path.abspath(__file__))
+if DIR_SCRIPT not in sys.path:
+    sys.path.insert(0, DIR_SCRIPT)
+try:
+    import objetos_gazebo
+except ImportError:
+    objetos_gazebo = None
 
 
 # ---------------------------------------------------------------- constantes
@@ -107,14 +116,20 @@ FMAX_HAPTICA_TOPE = 1.0
 GANANCIA_HAPTICA = 0.015      # N Omni / N medidos
 RIGIDEZ_MODELO = 30.0         # N/m de penetración de la yema predicha
 RADIO_YEMA = 0.015            # m
-MODOS_HAPTICA = ('AUTO', 'MODELO', 'SENSOR')
+MODOS_HAPTICA = ('AUTO', 'MODELO', 'SENSOR', 'ONDAS')
+# Variables de onda (Niemeyer y Slotine): impedancia de onda b y ganancia de
+# la fuerza reflejada (N Omni / N robot). Ver la sección 5.2 de CONTEXTO.
+IMPEDANCIA_ONDA = 40.0        # N·s/m
+GANANCIA_ONDA = 0.05
 
+# Respaldo si no se puede leer Gazebo ni objetos_teleop/objetos.json.
 OBJETOS_DEFECTO = [
     {'nombre': 'cubo', 'tipo': 'caja', 'centro': [0.52, 0.16, 0.06],
      'tam': [0.12, 0.12, 0.12], 'color': [38, 133, 224]},
     {'nombre': 'esfera', 'tipo': 'esfera', 'centro': [0.54, -0.16, 0.075],
      'radio': 0.075, 'color': [224, 97, 59]},
 ]
+OBJETOS_JSON = os.path.join(DIR_SCRIPT, 'objetos_teleop', 'objetos.json')
 
 FONDO = (18, 24, 34)
 PANEL = (32, 43, 59)
@@ -173,9 +188,21 @@ def leer_axis_map():
     return AXIS_MAP_DEFECTO[:], 'predeterminada'
 
 
+def conjugado(q):
+    return (-q[0], -q[1], -q[2], q[3])
+
+
 def distancia_objeto(p, obj):
-    """Distancia con signo de p a la superficie del objeto y normal saliente."""
+    """Distancia con signo de p a la superficie del objeto y normal saliente.
+
+    Las cajas pueden estar giradas ('quat' x, y, z, w, como las da Gazebo):
+    se pasa p a los ejes de la caja y la normal se devuelve en ejes base."""
     c = obj['centro']
+    q = obj.get('quat')
+    if obj['tipo'] != 'esfera' and q is not None and abs(abs(q[3]) - 1.0) > 1e-6:
+        local = rotar_por_cuaternion([p[i] - c[i] for i in range(3)], conjugado(q))
+        d, n = distancia_objeto(local, dict(obj, centro=[0.0, 0.0, 0.0], quat=None))
+        return d, rotar_por_cuaternion(n, q)
     if obj['tipo'] == 'esfera':
         d = [p[i] - c[i] for i in range(3)]
         n = norma(d)
@@ -255,7 +282,14 @@ class TeleopP4V2(Node):
         dp('delay_ms', 0)             # retardo de UN sentido (ida = vuelta)
         dp('jitter_ms', 0.0)
         dp('packet_loss', 0.0)        # 0..0.5
-        dp('objects_file', '')
+        dp('objects_file', '')        # JSON de objetos (por defecto objetos_teleop/objetos.json)
+        dp('objects_source', 'gazebo')  # gazebo: geometría y pose leídas de Gazebo; file: JSON
+        dp('gz_world', 'default')
+        dp('wave_impedance', IMPEDANCIA_ONDA)
+        dp('haptic_mode', 'AUTO')       # AUTO, MODELO, SENSOR u ONDAS
+        # SOLO para experimentos (pruebas_sim/prueba_v2_ondas.py): permite el modo
+        # SENSOR con retardo para medir por qué está bloqueado. No usar con el Omni.
+        dp('experimental_sensor_delay', False)
         g = lambda n: self.get_parameter(n).value  # noqa: E731
 
         self.enable_haptics = bool(g('enable_haptics'))
@@ -264,6 +298,8 @@ class TeleopP4V2(Node):
             raise ValueError('haptic_sign tiene que ser +1 o -1')
         self.fmax = limitar(float(g('haptic_max_force')), 0.0, FMAX_HAPTICA_TOPE)
         self.k_modelo = max(0.0, float(g('model_stiffness')))
+        self.b_onda = max(1.0, float(g('wave_impedance')))
+        self.sensor_con_retardo = bool(g('experimental_sensor_delay'))
         self.pos_scale = float(g('pos_scale'))
         self.gain = float(g('gain'))
         self.deadzone = max(0.0, float(g('deadzone')))
@@ -275,7 +311,17 @@ class TeleopP4V2(Node):
         self.ee_frame = str(g('ee_frame')).strip('/')
         self.contact_block = bool(g('contact_block'))
         self.axis_map, self.axis_origen = leer_axis_map()
-        self.objetos = self.cargar_objetos(str(g('objects_file')))
+        self.objetos, self.fuente_objetos = self.cargar_objetos(str(g('objects_file')))
+        self.lector_objetos = None
+        if str(g('objects_source')).lower() == 'gazebo':
+            try:
+                if objetos_gazebo is None:
+                    raise RuntimeError('no se encuentra objetos_gazebo.py')
+                self.lector_objetos = objetos_gazebo.LectorObjetosGazebo(str(g('gz_world')))
+                self.fuente_objetos += ' (esperando a Gazebo)'
+            except Exception as exc:          # noqa: BLE001
+                self.get_logger().warning(f'No se leen los objetos de Gazebo ({exc}); '
+                                          f'uso {self.fuente_objetos}')
 
         perdida = limitar(float(g('packet_loss')), 0.0, 0.5)
         jitter = max(0.0, float(g('jitter_ms')))
@@ -321,7 +367,10 @@ class TeleopP4V2(Node):
         self.tele = None                              # última telemetría recibida
         self.t_tele = 0.0
         self.haptica_armada = False
-        self.modo_haptica = 0
+        modo = str(g('haptic_mode')).upper()
+        self.modo_haptica = MODOS_HAPTICA.index(modo) if modo in MODOS_HAPTICA else 0
+        self.f_onda = [0.0, 0.0, 0.0]        # fuerza reflejada por las ondas (N robot)
+        self.u_onda = [0.0, 0.0, 0.0]
         self.fuerza_publicada = [0.0, 0.0, 0.0]
         self.fuente_haptica = '-'
         self.penetracion = 0.0
@@ -357,6 +406,7 @@ class TeleopP4V2(Node):
         self.home_fase = 0
         self.en_home = False
         self.home_falta = None
+        self.v_onda = [0.0, 0.0, 0.0]        # onda de vuelta v_s
 
         self.create_timer(1.0 / TASA_REMOTO, self.paso_remoto)
         self.create_timer(1.0 / TASA_TELEMETRIA, self.enviar_telemetria)
@@ -371,15 +421,15 @@ class TeleopP4V2(Node):
 
     # ------------------------------------------------------------ config
     def cargar_objetos(self, ruta):
-        if ruta:
+        for r in ([ruta] if ruta else []) + [OBJETOS_JSON]:
             try:
-                with open(ruta, encoding='utf-8') as f:
+                with open(r, encoding='utf-8') as f:
                     objs = json.load(f)
                 if isinstance(objs, list) and objs:
-                    return objs
+                    return objs, f'archivo {os.path.basename(r)}'
             except (OSError, ValueError) as exc:
-                print(f'AVISO: no se pudo leer {ruta}: {exc}; uso los objetos por defecto')
-        return [dict(o) for o in OBJETOS_DEFECTO]
+                print(f'AVISO: no se pudo leer {r}: {exc}')
+        return [dict(o) for o in OBJETOS_DEFECTO], 'valores fijos'
 
     def fijar_retardo(self, ms):
         ms = int(limitar(ms, 0, RETARDO_MAX_MS))
@@ -520,6 +570,8 @@ class TeleopP4V2(Node):
             vel, w = self.control_home(o)
         elif fresca and o['deadman']:
             vel = list(o['v'])
+            if o.get('onda'):
+                vel = self.velocidad_desde_onda(o['u'], o['b'], res)
             if self.contact_block and res is not None and self.contacto_n > UMBRAL_CONTACTO:
                 u = [self.haptic_sign * x / self.contacto_n for x in self.f_filtrada]
                 proy = sum(vel[i] * u[i] for i in range(3))
@@ -534,9 +586,32 @@ class TeleopP4V2(Node):
         if o is not None and fresca:
             self.pinza_remota = o['pinza']
         self.publicar_velocidad(vel, w)
+        # Onda de vuelta: v_s = (b·ẋ_s − F_s)/√(2b), con F_s = −F_entorno y ẋ_s la
+        # velocidad que se manda de verdad (después del reflejo de contacto).
+        if o is not None and o.get('onda'):
+            b = o['b']
+            fe = self.f_entorno_onda(res)
+            self.v_onda = [(b * vel[i] + fe[i]) / math.sqrt(2.0 * b) for i in range(3)]
+        else:
+            self.v_onda = [0.0, 0.0, 0.0]
         m = Float64()
         m.data = float(self.pinza_remota)
         self.pub_pinza.publish(m)
+
+    def f_entorno_onda(self, res):
+        """Fuerza del entorno sobre la pinza (N, base) para las ondas; 0 sin tarar."""
+        if res is None or self.contacto_n <= UMBRAL_CONTACTO:
+            return [0.0, 0.0, 0.0]
+        return [self.haptic_sign * x for x in self.f_filtrada]
+
+    def velocidad_desde_onda(self, u, b, res):
+        """Lado remoto: ẋ_sd = (√(2b)·u_s − F_s)/b = √(2/b)·u_s + F_entorno/b."""
+        fe = self.f_entorno_onda(res)
+        v = [math.sqrt(2.0 / b) * u[i] + fe[i] / b for i in range(3)]
+        n = norma(v)
+        if n > self.v_max:          # seguridad: nunca más que v_max
+            v = [x * self.v_max / n for x in v]
+        return v
 
     def control_home(self, o):
         """Lado remoto: lleva el extremo a la posición inicial, pinza abajo."""
@@ -609,6 +684,9 @@ class TeleopP4V2(Node):
             'home_id': self.home_id_remoto,
             'en_home': self.en_home,
             'home_falta': self.home_falta,
+            'onda_v': self.v_onda[:],
+            'objetos': (self.lector_objetos.objetos()
+                        if self.lector_objetos is not None else None),
         }
         self.canal_vuelta.enviar(paquete, ahora)
 
@@ -672,6 +750,9 @@ class TeleopP4V2(Node):
         for paquete in self.canal_vuelta.recibir(ahora):
             self.tele = paquete
             self.t_tele = ahora
+            if paquete.get('objetos'):
+                self.objetos = paquete['objetos']
+                self.fuente_objetos = 'Gazebo (telemetria, pose en vivo)'
         reciente = self.omni is not None and ahora - self.t_omni < MAX_ANTIGUEDAD_OMNI
         if self.homing:
             self.seguir_home(ahora, habilitado)
@@ -715,13 +796,40 @@ class TeleopP4V2(Node):
             self.pinza = limitar(self.objetivo_pinza, self.pinza - dg, self.pinza + dg)
 
         self.v_orden = v
+        onda = self.modo_efectivo() == 'ONDAS'
+        self.calcular_onda(v if self.mando_habilitado else [0.0] * 3, onda)
         orden = {'t': ahora, 'v': v, 'deadman': self.mando_habilitado,
                  'home': self.homing, 'home_id': self.home_id, 'home_pos': self.home,
-                 'orientar': self.orientar, 'pinza': self.pinza, 'tarar': self.tarar_id}
+                 'orientar': self.orientar, 'pinza': self.pinza, 'tarar': self.tarar_id,
+                 'onda': onda, 'u': self.u_onda[:], 'b': self.b_onda}
         self.canal_ida.enviar(orden, ahora)
         self.historial_ordenes.append((ahora, v[:] if self.mando_habilitado else [0.0] * 3,
                                        1.0 / TASA_ORDEN))
         self.actualizar_prediccion()
+
+    def calcular_onda(self, xm, activo):
+        """Lado operador: u_m = √(b/2)·ẋ_m y F_m = b·ẋ_m − √(2b)·v_m.
+
+        ẋ_m es la velocidad ordenada (control en velocidad) y v_m la onda que
+        vuelve del robot (con retardo). Lado operador con IMPEDANCIA ADAPTADA:
+        u_m no depende de v_m, así que la onda que vuelve se absorbe y no
+        rebota. Con u_m = √(2b)·ẋ_m − v_m (la fórmula sin adaptar), el robot
+        (que sigue la velocidad) refleja la onda entera y, como el operador
+        también es una fuente de velocidad, la onda rebota sin amortiguarse:
+        en pruebas_sim/prueba_v2_ondas.py salía una oscilación de periodo 2·RTT
+        en el aire y fuerzas que tiraban de la mano hacia el objeto.
+        Al operador se le aplica −F_m: en espacio libre es b·(ẋ_m(t−2T) − ẋ_m(t))
+        (solo al acelerar o frenar) y en contacto, la fuerza del entorno
+        retardada más un amortiguamiento b·ẋ_m."""
+        if not activo:
+            self.u_onda = [0.0, 0.0, 0.0]
+            self.f_onda = [0.0, 0.0, 0.0]
+            return
+        b = self.b_onda
+        vm = (self.tele.get('onda_v') if self.tele is not None else None) or [0.0, 0.0, 0.0]
+        r = math.sqrt(2.0 * b)
+        self.u_onda = [math.sqrt(b / 2.0) * xm[i] for i in range(3)]
+        self.f_onda = [-(b * xm[i] - r * vm[i]) for i in range(3)]
 
     def actualizar_prediccion(self):
         """Display predictivo: telemetría retardada + órdenes aún no reflejadas."""
@@ -765,7 +873,7 @@ class TeleopP4V2(Node):
         modo = self.modo_efectivo()
         tele_ok = self.tele is not None and ahora - self.t_tele < 0.3
         permitido = (self.haptica_armada and self.mando_habilitado and tele_ok and
-                     not (modo == 'SENSOR' and self.rtt > 0.0))
+                     not (modo == 'SENSOR' and self.rtt > 0.0 and not self.sensor_con_retardo))
         objetivo_base = [0.0, 0.0, 0.0]   # fuerza deseada en ejes del robot (N Omni)
         if permitido and modo == 'SENSOR' and self.tele['f_res'] is not None:
             f = self.tele['f_res']
@@ -774,6 +882,9 @@ class TeleopP4V2(Node):
                 g = GANANCIA_HAPTICA * (n - UMBRAL_CONTACTO) / n
                 objetivo_base = [self.haptic_sign * g * x for x in f]
             self.fuente_haptica = 'sensor /wrist_ft'
+        elif permitido and modo == 'ONDAS':
+            objetivo_base = [GANANCIA_ONDA * x for x in self.f_onda]
+            self.fuente_haptica = f'variables de onda (b = {self.b_onda:.0f} N.s/m)'
         elif permitido and modo == 'MODELO' and self.dist_objeto is not None:
             d, nrm, _ = self.dist_objeto
             pen = RADIO_YEMA - d
@@ -809,6 +920,8 @@ class TeleopP4V2(Node):
     def detener(self):
         """Parada de EMERGENCIA: canal independiente, sin retardo."""
         self.haptica_armada = False
+        if self.lector_objetos is not None:
+            self.lector_objetos.cerrar()
         self.canal_ida.cola.clear()
         self.orden_remota = None
         for _ in range(5):
@@ -877,12 +990,39 @@ def dibujar_objeto(pant, vista, obj, resaltado):
         pygame.draw.circle(pant, color, vista.px(c), r)
         pygame.draw.circle(pant, borde, vista.px(c), r, 2)
     else:
+        # Proyección de las 8 esquinas (la caja puede estar girada) y su envolvente.
         h = [t / 2 for t in obj['tam']]
-        a = vista.px([c[0] - h[0], c[1] - h[1], c[2] - h[2]])
-        b = vista.px([c[0] + h[0], c[1] + h[1], c[2] + h[2]])
-        r = pygame.Rect(min(a[0], b[0]), min(a[1], b[1]), abs(a[0] - b[0]), abs(a[1] - b[1]))
-        pygame.draw.rect(pant, color, r)
-        pygame.draw.rect(pant, borde, r, 2)
+        q = obj.get('quat') or (0.0, 0.0, 0.0, 1.0)
+        esquinas = []
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                for sz in (-1, 1):
+                    e = rotar_por_cuaternion([sx * h[0], sy * h[1], sz * h[2]], q)
+                    esquinas.append(vista.px([c[i] + e[i] for i in range(3)]))
+        poligono = envolvente(esquinas)
+        if len(poligono) >= 3:
+            pygame.draw.polygon(pant, color, poligono)
+            pygame.draw.polygon(pant, borde, poligono, 2)
+
+
+def envolvente(puntos):
+    """Envolvente convexa 2D (cadena monótona)."""
+    pts = sorted(set(puntos))
+    if len(pts) <= 2:
+        return pts
+
+    def giro(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    inf, sup = [], []
+    for p in pts:
+        while len(inf) >= 2 and giro(inf[-2], inf[-1], p) <= 0:
+            inf.pop()
+        inf.append(p)
+    for p in reversed(pts):
+        while len(sup) >= 2 and giro(sup[-2], sup[-1], p) <= 0:
+            sup.pop()
+        sup.append(p)
+    return inf[:-1] + sup[:-1]
 
 
 def dibujar_vista(pant, vista, nodo, fuente):
@@ -999,6 +1139,9 @@ def dibujar(pant, nodo, fuentes, vistas):
           26, 622)
     texto(pant, peq, f'Fuerza al Omni: {norma(nodo.fuerza_publicada):.3f} N (max {nodo.fmax:.2f}) | '
           f'penetracion modelo: {nodo.penetracion*1000:.1f} mm', 26, 644)
+    if nodo.modo_efectivo() == 'ONDAS':
+        texto(pant, peq, f'Ondas: u {fmt3(nodo.u_onda, 2)} | F reflejada {norma(nodo.f_onda):.1f} N',
+              26, 666, SUAVE)
     if nodo.modo_efectivo() == 'SENSOR' and nodo.rtt > 0:
         texto(pant, peq, 'Modo SENSOR con retardo: bloqueado (inestable). Usa AUTO/MODELO.',
               26, 666, ROJO)
@@ -1010,6 +1153,8 @@ def dibujar(pant, nodo, fuentes, vistas):
     if t is not None and t['contacto'] and nodo.dist_objeto and nodo.dist_objeto[0] > 0.03:
         texto(pant, peq, 'Contacto medido lejos de objetos del modelo: objeto no modelado?',
               20, 720, AMARILLO)
+    texto(pant, peq, f'Objetos: {len(nodo.objetos)} | fuente: {nodo.fuente_objetos}', 20, 736,
+          VERDE if nodo.fuente_objetos.startswith('Gazebo') else AMARILLO)
     texto(pant, peq, 'Vistas: azul = robot (retardado) | amarillo = yema predicha', 20, 756, SUAVE)
     texto(pant, peq, 'rojo = fuerza del entorno | borde amarillo = objeto mas cercano', 20, 776, SUAVE)
 
@@ -1054,6 +1199,8 @@ def ejecutar():
                     elif k == pygame.K_m:
                         nodo.modo_haptica = (nodo.modo_haptica + 1) % len(MODOS_HAPTICA)
                         nodo.haptica_armada = False
+                        nodo.u_onda = [0.0, 0.0, 0.0]
+                        nodo.f_onda = [0.0, 0.0, 0.0]
                         nodo.ultimo_estado = (f'Modo háptico {MODOS_HAPTICA[nodo.modo_haptica]} '
                                               '(háptica desarmada, pulsa H)')
                     elif k == pygame.K_i:

@@ -1,0 +1,10 @@
+[
+  {"nombre": "cubo", "tipo": "caja", "centro": [0.52, 0.16, 0.06],
+   "tam": [0.12, 0.12, 0.12], "color": [38, 133, 224], "estatico": true},
+  {"nombre": "esfera", "tipo": "esfera", "centro": [0.54, -0.16, 0.075],
+   "radio": 0.075, "color": [224, 97, 59], "estatico": true},
+  {"nombre": "cubo_movil", "tipo": "caja", "centro": [0.45, 0.0, 0.025],
+   "tam": [0.05, 0.05, 0.05], "color": [114, 224, 164], "estatico": false, "masa": 0.1},
+  {"nombre": "esfera_pequena", "tipo": "esfera", "centro": [0.33, 0.30, 0.04],
+   "radio": 0.04, "color": [245, 205, 95], "estatico": true}
+]
