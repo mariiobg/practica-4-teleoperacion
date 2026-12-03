@@ -1,0 +1,75 @@
+% Resultados de pruebas_sim/prueba_v2_ondas.py (2026-12-03), CSV en pruebas_sim/resultados/.
+Para comparar los modos hápticos \emph{en lazo cerrado} sin el Omni, la prueba
+\texttt{prueba\_v2\_ondas.py} sustituye al operador por un \textbf{operador virtual}. El stylus es una masa
+($m = 0{,}08$~kg) sujeta por la mano, modelada como un muelle y un amortiguador ($K_h = 60$~N/m,
+$B_h = 1{,}5$~N$\cdot$s/m) hacia la posición que el operador quiere. La fuerza háptica que publica el
+programa mueve esa masa, así que el lazo háptico queda cerrado como con una persona. Partiendo de 10~cm
+por encima de la esfera, el operador «quiere» bajar el stylus 3~cm durante 10~s. Para medir el modo
+SENSOR con retardo, que la interfaz bloquea, se activa el parámetro de pruebas
+\texttt{experimental\_sensor\_delay}.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Modo y retardo} & \textbf{$F_e$ máx.} & \textbf{$F_e$ media} & \textbf{$\sigma(F_e)$} &
+\textbf{$F_{omni}$ media} & \textbf{$\sigma$ stylus} \\
+ & (N) & (N) & (N) & (N) & (mm) \\ \midrule
+SENSOR, 0~ms            & 42,1 & 12,7 & 9,8 & 0,11 & 1,19 \\
+SENSOR, 300~ms (bloqueado en la interfaz) & 17,2 & 10,4 & 4,0 & 0,12 & 0,67 \\
+MODELO, 300~ms          & 44,2 & 11,8 & 9,1 & 0,40 & 0,01 \\
+ONDAS, 300~ms           & 35,3 & 2,6  & 5,1 & 0,07 & 1,66 \\
+ONDAS, 0~ms             & 16,1 & 3,5  & 4,2 & 0,12 & 1,85 \\ \bottomrule
+\end{tabular}
+\caption{Métricas de la comparativa. Las medias y desviaciones se calculan entre $t = 5$ y 10~s, con
+el contacto ya establecido. $F_e$ es la fuerza del entorno sobre la pinza (lado remoto).}
+\label{tab:ondas}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{Figuras/comparativa_ondas.png}
+\caption{Fuerza del entorno, fuerza enviada al Omni y posición del stylus en cada modo.}
+\label{fig:ondas}
+\end{figure}
+
+\paragraph{\textcolor{uablue}{Interpretación.}}
+\begin{itemize}
+  \item \textbf{SENSOR}: sin retardo funciona bien. Con 300~ms, en esta prueba \emph{no llega a
+        inestabilizarse}, porque lo impiden el reflejo de contacto local, la ganancia baja (0,015~N/N) y
+        la rigidez de la mano. Aun así, la fuerza llega al operador 0,36~s después del contacto (con 0~ms,
+        0,05~s), así que durante el impacto la mano no recibe nada, y no hay garantía de estabilidad con
+        una ganancia mayor o una mano más relajada. Por eso sigue bloqueado con retardo.
+  \item \textbf{MODELO}: es el más estable para el operador (el stylus prácticamente no se mueve) y la
+        fuerza aparece unos 0,8~s \emph{antes} del contacto real, porque usa la yema predicha. A cambio,
+        no informa de lo que pasa realmente en el robot. Si el modelo falla, la interfaz avisa
+        («contacto medido lejos de objetos del modelo»).
+  \item \textbf{ONDAS}: el robot cede ante el contacto por el término $\vect F_e/b$, y es el modo con
+        \textbf{menos fuerza de contacto} (media de 2,6~N frente a 10--12~N en los demás). La fuerza llega a la mano 0,36~s después del contacto (un
+        RTT, más el filtro) y es intermitente, porque el robot cede, pierde el contacto y vuelve a tocar; en el aire solo
+        hay un pulso de $b\,\Delta\dot x$ al arrancar, que dura $2T$.
+\end{itemize}
+
+\begin{aviso}
+\textbf{Reflexión de ondas.} La primera versión usaba en el lado operador la fórmula directa
+$\vect u_m = \sqrt{2b}\,\dot{\vect x}_m - \vect v_m$. Como el robot sigue la velocidad, refleja la onda
+entera ($\vect v_s = \vect u_s$ en el aire). El operador, que también es una fuente de velocidad, la
+volvía a reflejar con signo contrario, y la onda rebotaba sin amortiguarse. En la prueba salió una
+oscilación de periodo $2\cdot RTT$ en el aire ($\pm0{,}06$~N) y, en contacto, fuerzas de hasta
+$-0{,}16$~N que \emph{tiraban de la mano hacia el objeto} (figura~\ref{fig:ondas_sin}). Se corrigió
+\textbf{adaptando la impedancia} del lado operador: con $\vect u_m = \sqrt{b/2}\,\dot{\vect x}_m$, la onda
+que vuelve se absorbe en lugar de reflejarse.
+\end{aviso}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{Figuras/comparativa_ondas_sin_adaptar.png}
+\caption{La misma prueba con la fórmula sin adaptar: oscilación de periodo $2\cdot RTT$ en el aire y
+fuerza negativa en contacto (curva \texttt{ondas\_300ms}).}
+\label{fig:ondas_sin}
+\end{figure}
+
+\paragraph{\textcolor{uablue}{Limitación común.}} En los cinco casos la fuerza de contacto del robot
+oscila entre unos 2 y 40~N. Es un ciclo límite del reflejo de contacto: bloquear la velocidad, ceder con
+la admitancia y volver a tocar. No depende del modo háptico. Suavizarlo (por ejemplo, con una admitancia
+continua en lugar de la conmutación por umbral) es trabajo futuro.

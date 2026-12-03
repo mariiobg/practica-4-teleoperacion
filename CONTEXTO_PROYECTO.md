@@ -37,7 +37,9 @@ No fiarse de suposiciones antiguas: estos datos están comprobados.
 | Pose inicial de Gazebo | Brazo **vertical** con la pinza **apuntando hacia arriba** (extremo en (0, −0.025, 1.187)). Estar justo a 180° de la orientación «pinza abajo» hace que el error de orientación vectorial salga 0 (singularidad); está tratado en el código. |
 | Omni (sensable_phantom) | Posición `/arm/measured_cp` (`PoseStamped`, en metros según el PDF de la explicación). Botones en `/arm/front` (`sensor_msgs/Joy`): botón 0 y botón 1. Fuerza en `/arm/servo_cf` (`WrenchStamped`). Con `omni_teleop.py` (el script del PDF explicativo) el Omni ya movía el robot en otro ordenador. |
 | `/joint_states` | El nodo del Omni también puede publicar aquí, así que se filtran los mensajes que traen `joint_1..7`. |
-| Objetos | `objetos_teleop/anadir_objetos.sh` crea un cubo estático de 0.12 m en (0.52, +0.16, 0.06) y una esfera de r = 0.075 en (0.54, −0.16, 0.075), en el mundo `default`. |
+| Objetos | Se definen en `objetos_teleop/objetos.json` y los crea `anadir_objetos.sh` (→ `crear_objetos.py`) en el mundo `default`, como modelos `<nombre>_teleop`: cubo fijo de 0.12 m en (0.52, +0.16, 0.06), esfera fija r = 0.075 en (0.54, −0.16, 0.075), esfera fija r = 0.04 en (0.33, 0.30, 0.04) y **cubo móvil** de 0.05 m y 0.1 kg en (0.45, 0, 0.025). |
+| Gazebo desde Python | La imagen trae las bindings `gz.transport13` / `gz.msgs10` (con `/opt/ros/jazzy/setup.bash` cargado). El servicio `/world/default/scene/info` (Empty → Scene) da la geometría y el color de cada modelo (`Geometry.type`: 0 caja, 2 esfera) y el topic `/world/default/pose/info` (Pose_V) la pose en vivo de todos los modelos, también de los estáticos. Comprobado en simulación el 2026-12-03. |
+| Contenedor y pruebas | El alias `omni` (`~/omni_docker.sh`) crea/arranca `kinova-phantom_container` **sin `--rm`** y monta `~/Teleoperacion` en `/alumno`: si el repo se clona en `~/Teleoperacion/practica4-teleoperacion`, dentro está en `/alumno/practica4-teleoperacion`. Para probar dentro de ese contenedor sin interferir se usa `ROS_DOMAIN_ID=88` y `GZ_PARTITION=p4sim` (`pruebas_sim/ejecutar_en_contenedor.sh`). |
 | Gazebo sin pantalla | La GUI de gz se cae sin pantalla y arrastra al servidor. Para pruebas se usa una copia del launch con `gz_args "-s -r {world}"` (ver `pruebas_sim/`). |
 
 ## 3. Arranque real (resumen; detalle en `GUIA_PRUEBAS_P4.txt`)
@@ -67,11 +69,13 @@ está en marcha. Si se cierra T1, se borra el contenedor (salvo `/alumno`).
 | Archivo | Qué es |
 |---|---|
 | `teleop_omni_kinova_p4_haptica.py` | **v1**: teleoperación + háptica por sensor, posición inicial, interfaz pygame. Es la que se está probando con el Omni real. |
-| `teleop_omni_kinova_p4_v2.py` | **v2**: retardo bidireccional con compensación y **opción 2** (vistas 2D). Probada solo en simulación. |
+| `teleop_omni_kinova_p4_v2.py` | **v2**: retardo bidireccional con compensación, **opción 2** (vistas 2D), objetos leídos de Gazebo y modo de **variables de onda**. Probada solo en simulación. |
+| `objetos_gazebo.py` | Lector de objetos de Gazebo (geometría + pose en vivo) que usa el lado remoto de la v2. |
 | `GUIA_PRUEBAS_P4.txt` | Guía paso a paso de las pruebas reales: controles, qué debe salir y qué anotar (plantilla al final). |
 | `README_P4_HAPTICA.txt` | Notas de arranque y parámetros de la v1 (algo anteriores a la posición inicial; manda la guía). |
-| `objetos_teleop/` | SDF del cubo y la esfera y script para crearlos en Gazebo. |
-| `pruebas_sim/` | Pruebas automáticas sin Omni contra Gazebo sin pantalla (ver su README). |
+| `objetos_teleop/` | `objetos.json` (lista única de objetos), `crear_objetos.py` (genera el SDF y los crea; `--recrear` los vuelve a poner en su sitio) y `anadir_objetos.sh`. |
+| `pruebas_sim/` | Pruebas automáticas sin Omni contra Gazebo sin pantalla (ver su README), en un contenedor aparte (`ejecutar.sh`) o dentro del abierto (`ejecutar_en_contenedor.sh`). Resultados en `resultados/` y `capturas/`. |
+| `docs/memoria/` | Memoria técnica en LaTeX (`Practica4.tex`, estilo de la P3). Compilar con `latexmk -pdf Practica4.tex`. |
 | `teleop_omni_kinova_p4_haptica.orig.py` | Script original que se recibió, antes de los arreglos. No se versiona (está en `.gitignore`); solo como referencia local. |
 
 ## 5. Diseño (decisiones y por qué; sirve para la memoria)
@@ -116,10 +120,23 @@ está en marcha. Si se cierra T1, se borra el contenedor (salvo `/alumno`).
   local: `F = k · penetración · normal`, con la yema **predicha** contra un
   modelo del cubo, la esfera y el suelo (`k = 30 N/m`, radio de yema 1.5 cm).
   Por qué: realimentar el sensor con retardo hace el lazo inestable; con el
-  modelo local, el lazo háptico no tiene retardo. Alternativa que se puede
-  citar en la memoria: variables de onda (passivity).
-- Modos (tecla M): AUTO (sensor sin retardo, modelo con retardo), MODELO y
-  SENSOR (bloqueado si hay retardo).
+  modelo local, el lazo háptico no tiene retardo. Los objetos del modelo se
+  leen de Gazebo (T8, ver 5.5).
+- **v2: variables de onda (modo ONDAS, T9).** Niemeyer y Slotine adaptado al
+  control en velocidad: ẋ_m = velocidad ordenada. Operador con **impedancia
+  adaptada**: `u_m = √(b/2)·ẋ_m` (no depende de v_m, así que absorbe la onda que
+  vuelve) y fuerza al Omni `−G_w·Bᵀ(b·ẋ_m − √(2b)·v_m)`. La fórmula sin adaptar
+  (`u_m = √(2b)·ẋ_m − v_m`) hacía que la onda rebotara entre los dos lados:
+  oscilación de periodo 2·RTT y fuerzas que tiraban hacia el objeto
+  (comprobado en `prueba_v2_ondas`; datos en `resultados/ondas_sin_adaptar_*`). Remoto:
+  `ẋ_sd = √(2/b)·u_s + F_e/b` (saturada a v_max, y después el reflejo de
+  contacto) y `v_s = (b·ẋ_s + F_e)/√(2b)` con la velocidad realmente mandada.
+  `b = 40 N·s/m` (`wave_impedance`), `G_w = 0.05`. Canal pasivo sea cual sea el
+  retardo; a cambio, sensación más blanda y un empujón transitorio al
+  arrancar o parar en el aire. El parámetro `experimental_sensor_delay`
+  (por defecto false) permite SENSOR con retardo SOLO para la comparativa.
+- Modos (tecla M o `haptic_mode`): AUTO (sensor sin retardo, modelo con
+  retardo), MODELO, SENSOR (bloqueado si hay retardo) y ONDAS.
 
 ### 5.3 Retardo (v2)
 - Dos canales `CanalRetardo`: **ida** (órdenes: v, hombre muerto, orientar,
@@ -140,6 +157,17 @@ está en marcha. Si se cierra T1, se borra el contenedor (salvo `/alumno`).
   4. Háptica por modelo.
 - ESC es una parada de emergencia sin retardo (canal independiente). Soltar
   el botón 0 sí llega con retardo, como en un robot real.
+
+### 5.5 Objetos (v2, T8)
+- Una sola lista (`objetos_teleop/objetos.json`) para crearlos en Gazebo y
+  como respaldo. El **lado remoto** lee de Gazebo la geometría (scene/info,
+  cada 2 s en un hilo) y la pose en vivo (pose/info) con `objetos_gazebo.py`,
+  y la manda al operador en la telemetría: el operador la recibe con el
+  mismo retardo que el resto, como pasaría con dos ordenadores. Las cajas
+  giradas se tienen en cuenta (distancia en ejes de la caja y dibujo como
+  envolvente de las 8 esquinas). Parámetros `objects_source` (`gazebo` por
+  defecto o `file`), `objects_file` y `gz_world`. La interfaz dice de dónde
+  salen los objetos.
 
 ### 5.4 Interfaz
 - v1: ventana pygame de 1024×810 con el estado, por eje (Omni, referencia, v,
@@ -166,7 +194,7 @@ está en marcha. Si se cierra T1, se borra el contenedor (salvo `/alumno`).
 | H | Armar/desarmar la háptica (requiere `enable_haptics:=true` y B). |
 | 1 / 2 / 3 | Invertir el eje X / Y / Z. |
 | + / − | Retardo (v1: solo órdenes; v2: por sentido). |
-| M (v2) | Modo háptico AUTO / MODELO / SENSOR. |
+| M (v2) | Modo háptico AUTO / MODELO / SENSOR / ONDAS. |
 | J/L, Y/K, U/M (v1) | Offset visual X/Y/Z del marcador de RViz (no mueve el robot). |
 | P (v1) | Guardar axis_map y offset en `/alumno/gravity_well_config.json`. |
 | ESC | Parar, fuerza cero y salir. |
@@ -176,8 +204,9 @@ Parámetros (`--ros-args -p nombre:=valor`): `enable_haptics`, `haptic_sign`,
 `v_max`, `omni_pose_topic`, `omni_buttons_topic`, `omni_force_topic`,
 `deadman_button`, `gripper_button`, `contact_block`, `home_on_start`,
 `home_position`. Solo v2: `delay_ms`, `jitter_ms`, `packet_loss`,
-`model_stiffness`, `orient_down`, `objects_file` (JSON con la lista de
-objetos).
+`model_stiffness`, `orient_down`, `objects_source` (`gazebo`/`file`),
+`objects_file` (JSON con la lista de objetos), `gz_world`, `haptic_mode`,
+`wave_impedance`, `experimental_sensor_delay` (solo pruebas).
 
 ## 7. ESTADO (actualizar siempre)
 
@@ -199,6 +228,21 @@ objetos).
   ≈ v·RTT ≈ 2 cm); contacto con la esfera medido a z = 0.152 (cima 0.150);
   fuerza al Omni hacia arriba (+y Omni) en los modos sensor (0.26 N) y modelo
   (0.40 N); fuerza cero al soltar el hombre muerto.
+- 2026-12-03, todo repetido **dentro de `kinova-phantom_container`** con
+  `pruebas_sim/ejecutar_en_contenedor.sh`: v1 home y contacto, v2 háptica,
+  retardo_vistas y home_retardo pasan como antes (sensor 0.19 N, modelo
+  0.40 N, contacto en la esfera a z = 0.149, home con RTT 600 ms en ~27 s).
+- **T8** (`prueba_v2_objetos`): los 4 objetos llegan de Gazebo; al mover y
+  girar 45° el cubo móvil con `set_pose`, el operador lo ve en su sitio y
+  giro (con 300 ms, a los 0.35 s); distancia a la caja girada correcta.
+  TODO OK.
+- **T9** (`prueba_v2_ondas`, lazo cerrado con operador virtual): ver la
+  tabla en la memoria (`docs/memoria/resultados_ondas.tex`). ONDAS a 300 ms:
+  la menor fuerza de contacto (media de 2.6 N frente a 10–12 N), sin
+  oscilación en el aire una vez adaptada la impedancia, pero con una fuerza
+  intermitente en la mano. MODELO: el más suave (stylus quieto) y se
+  adelanta 0.8 s al contacto. SENSOR a 300 ms: no se inestabiliza en esta
+  prueba, pero la fuerza llega 0.36 s tarde (sigue bloqueado).
 
 ### Tablero de tareas (pendiente)
 Para coger una tarea: pon tu nombre en «Responsable», cambia el estado a
@@ -211,19 +255,26 @@ trabaja en una rama propia. Estados: `libre` · `en curso` · `hecha` ·
 | T1 | Fases 4 y 5 de la guía con el Omni real: posición inicial, tara, contacto desde arriba, signo y sensación de la háptica, `haptic_max_force` cómodo. Rellenar la plantilla de la guía y pegar los resultados en la sección 7. | Laboratorio + Omni | | libre |
 | T2 | Fase 5B: v2 con el Omni real (opción 2 sin mirar Gazebo, retardo de 0/300/1000 ms, háptica por modelo). | Laboratorio + Omni (después de T1) | | libre |
 | T3 | Ajustes con los resultados de T1/T2: `axis_map`, signos, `pos_scale`, botones, ganancias, y dejarlos como valores por defecto. | Resultados de T1 | | libre |
-| T4 | Memoria técnica: diseño de la interfaz, opciones elegidas y por qué (base: sección 5 de este documento), figuras con las capturas de `pruebas_sim/capturas/` y resultados de las pruebas. | Nada (se puede empezar ya) | | libre |
+| T4 | Memoria técnica: diseño de la interfaz, opciones elegidas y por qué (base: sección 5 de este documento), figuras con las capturas de `pruebas_sim/capturas/` y resultados de las pruebas. | Nada (se puede empezar ya) | Mario (Claude) | borrador hecho en `docs/memoria/`; faltan los resultados con el Omni real (marcados en naranja como «pendiente») |
 | T5 | Vídeo demostrativo: uso de la interfaz, contacto y háptica, retardo con y sin compensación, opción 2. Guion primero. | T1, T2 | | libre |
 | T6 | Presentación para el turno de prácticas. | T4 | | libre |
 | T7 | Punto extra: operador y robot en dos ordenadores (misma red, `--net=host`, mismo `ROS_DOMAIN_ID`). Probar primero con `ros2 topic hz` entre ellos. | Dos PCs en el laboratorio | | libre |
-| T8 | Mejora: leer la posición real de los objetos de Gazebo (o generar `objects_file` desde `anadir_objetos.sh`) para que la vista y el modelo háptico de la v2 no dependan de valores fijos. Probar con `pruebas_sim/`. | Nada (sin hardware) | | libre |
-| T9 | Opcional, para la memoria: variables de onda como alternativa a la háptica por modelo y comparación con retardo. | Nada (sin hardware) | | libre |
+| T8 | Mejora: leer la posición real de los objetos de Gazebo (o generar `objects_file` desde `anadir_objetos.sh`) para que la vista y el modelo háptico de la v2 no dependan de valores fijos. Probar con `pruebas_sim/`. | Nada (sin hardware) | Mario (Claude) | hecha (en simulación) |
+| T9 | Opcional, para la memoria: variables de onda como alternativa a la háptica por modelo y comparación con retardo. | Nada (sin hardware) | Mario (Claude) | hecha (en simulación); falta probar la sensación con el Omni real (fase 5B.3) |
+| T10 | Suavizar el ciclo límite del reflejo de contacto (la fuerza oscila entre 2 y 40 N en todos los modos): admitancia continua en vez de conmutar por umbral. | Nada (sin hardware) | | libre |
 
 ### Limitaciones conocidas
-- La posición de los objetos está fija en la v2 (`OBJETOS_DEFECTO`, o el
-  parámetro `objects_file`). Si se mueven en Gazebo, el modelo háptico y la
-  vista no se enteran.
+- Objetos de Gazebo: solo se reconocen cajas y esferas (la primera visual
+  de cada modelo, sin su offset). El robot y el suelo se ignoran.
+- La v1 sigue con los objetos solo en Gazebo (no los dibuja).
 - El sensor solo mide los contactos de la pinza (lo que cuelga de
   `joint_7`), no los del resto del brazo.
+- Contra el **suelo**, la muñeca solo mide ~2 N al tocar y ~0.7 N empujando
+  (`prueba_v1_contacto`, 2026-12-03), mientras que contra la esfera mide
+  8–40 N. Parece que la fuerza se queda en los dedos (sin comprobar). En el
+  modo MODELO de la v2 el suelo está en el modelo y sí da fuerza.
+- La fuerza de contacto oscila entre ~2 y 40 N en todos los modos: es un
+  ciclo límite del reflejo (bloquear, ceder, volver a tocar). Ver T10.
 - Con el reflejo de contacto, el aviso de contacto puede parpadear en el
   límite (la pinza cede y vuelve a tocar); es normal.
 - La v1 solo retrasa las órdenes; el retardo completo está en la v2.
@@ -284,3 +335,22 @@ Omni real, en simulación o sin probar.
 - 2026-12-03 (Claude, con Joan): repositorio subido a GitHub (privado);
   añadidos el tablero de tareas (sección 7) y la guía de inicio para quienes
   usan Claude o ChatGPT (sección 8).
+- 2026-12-03 (Claude, con Mario): repo clonado en
+  `~/Teleoperacion/practica4-teleoperacion`; todo probado dentro de
+  `kinova-phantom_container` (el Omni no estaba conectado: nada probado con
+  el Omni real).
+  - Nuevo `pruebas_sim/ejecutar_en_contenedor.sh` (pruebas dentro del
+    contenedor abierto, con `ROS_DOMAIN_ID=88` y `GZ_PARTITION=p4sim`); las
+    rutas de capturas de las pruebas ya no dependen de `/alumno`.
+  - **T8**: `objetos.json` + `crear_objetos.py` (4 objetos, uno móvil);
+    `objetos_gazebo.py`; la v2 lee los objetos de Gazebo en el lado remoto y
+    los manda por la telemetría; cajas giradas. `prueba_v2_objetos`: TODO OK.
+  - **T9**: modo ONDAS en la v2. La primera versión (sin adaptar la
+    impedancia) rebotaba: oscilación de periodo 2·RTT y fuerza que tiraba
+    hacia el objeto. Corregido con `u_m = √(b/2)·ẋ_m`. Comparativa en lazo
+    cerrado en `prueba_v2_ondas` (CSV + gráfica).
+  - **T4**: borrador de la memoria en `docs/memoria/` (LaTeX, estilo de la
+    P3), con los resultados de simulación; lo del Omni real queda en naranja
+    como «pendiente».
+  - Guía: objetos nuevos y fase **5B** (v2 con el Omni real) con su
+    plantilla.

@@ -1,0 +1,27 @@
+% Resultados de pruebas_sim/ (Gazebo sin ventana dentro de kinova-phantom_container), 2026-12-03.
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Prueba} & \textbf{Resultado} \\ \midrule
+Posición inicial (v1) & Desde el brazo vertical, llega a $(0{,}451;\,0{,}001;\,0{,}459)$ en unos 25~s con la
+  pinza hacia abajo ($z_z = -1{,}00$) y mantiene la orientación al teleoperar. \\
+Posición inicial con RTT de 600~ms (v2) & Llega en unos 27~s a $(0{,}451;\,0{,}001;\,0{,}459)$ con $z_z = -1{,}00$; luego
+  se teleopera con $v_{max,ef} = 0{,}029$~m/s. \\
+Orientación y contacto (v1) & Con la pinza inclinada ($z_z = -0{,}51$), la tecla O la vuelve a poner hacia abajo
+  ($z_z = -0{,}99$ en 12~s). Tras tarar, el residuo es $<$0,02~N. Al bajar hasta el \emph{suelo} se
+  detecta el contacto (2~N) y se bloquea el avance; empujando en diagonal sigue bloqueado y al subir
+  se libera. Contra el suelo, la muñeca solo mide unos 0,7~N aunque se siga empujando: la fuerza se
+  queda, probablemente, en los dedos de la pinza. En el modo MODELO, el suelo está en el modelo y sí da fuerza. \\
+Display predictivo (v2, 300~ms) & La yema predicha va unos 2~cm por delante de la retardada al bajar a
+  0,03~m/s (prácticamente $v \cdot RTT$). El contacto con la esfera se mide a $z = 0{,}149$~m (cima
+  a 0,150), con $F_z \approx +8$~N y el avance bloqueado. \\
+Háptica (v2) & Con el sensor y 0~ms, 0,19~N al Omni hacia $+y_{omni}$ (hacia arriba, alejando del
+  objeto); con el modelo y 300~ms, 0,40~N (la saturación) en el mismo sentido. En los dos casos la
+  fuerza es 0 al soltar el hombre muerto. \\
+Objetos de Gazebo (v2) & Llegan los 4 objetos con su geometría. Al mover y girar 45° el cubo móvil en
+  Gazebo, el operador lo ve en su nueva posición y orientación; con 300~ms por sentido lo ve a los
+  0,35~s. La distancia a una cara de la caja girada sale 3,0~cm, lo correcto. \\ \bottomrule
+\end{tabularx}
+\caption{Pruebas automáticas en simulación (\texttt{pruebas\_sim/}).}
+\end{table}

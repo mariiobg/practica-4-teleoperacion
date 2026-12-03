@@ -1,0 +1,56 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{estilo_ua}[2026/03/24 Plantilla EPS Universidad de Alicante]
+
+% --- TUS PAQUETES DE SIEMPRE ---
+\RequirePackage{graphicx} 
+\RequirePackage{enumitem}
+\RequirePackage[a4paper, top=2.5cm, bottom=2.5cm, left=2cm, right=2cm]{geometry}
+\RequirePackage[spanish]{babel} 
+\RequirePackage{amsmath}
+\RequirePackage{tabularx}
+\RequirePackage{float}   
+
+% --- TU COMANDO MÁGICO PARA LA PORTADA ---
+\newcommand{\portadaUA}[5]{
+    \begin{titlepage}
+        \centering
+        \vspace*{1.0cm}
+        {\Huge \textbf{UNIVERSIDAD DE ALICANTE}} \\[0.3cm]
+        {\Large \textbf{Escuela Politécnica Superior (EPS)}} \\[0.3cm]
+        {\large Grado en Ingeniería Robótica} \\
+        \vspace{1.5cm}
+        {\huge \textbf{PRÁCTICA #1}} \\
+        \vspace{1cm}
+        \hrule height 1pt
+        \vspace{0.5cm}
+        {\huge \textbf{#2}} \\
+        \vspace{0.5cm}
+        \hrule height 1pt
+        \vspace{1.5cm}
+        {\Large \textbf{Asignatura:}} \\
+        \vspace{0.2cm}
+        {\Large #3} \\[0.2cm]
+        {\large Curso 2026/2027} \\
+        \vspace{1.5cm}
+        {\Large \textbf{Profesor:}} \\
+        \vspace{0.2cm}
+        {\large #4} \\
+        \vspace{1.5cm}
+        {\Large \textbf{Autores:}} \\
+        \vspace{0.2cm}
+        {\Large Mario Botella García} \\
+        \vspace{0.2cm}
+        {\Large Joan Noguera Albiach} \\
+        \vspace{0.2cm}
+        {\Large Santiago Rodriguez Molina} \\
+        \vspace{0.2cm}
+        {\Large Javier Almagro Franco} \\
+        \vspace{0.2cm}
+        {\Large Antonio Lillo Rivera} \\
+        \vspace{2cm}
+        {\Large \textbf{Fecha de Entrega:}} \\
+        \vspace{0.2cm}
+        {\Large #5}
+    \end{titlepage}
+}
+\endinput

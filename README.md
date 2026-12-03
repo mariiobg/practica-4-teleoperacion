@@ -30,3 +30,11 @@ python3 /alumno/teleop_omni_kinova_p4_v2.py --ros-args \
 Al arrancar, el robot va solo a la posición inicial con la pinza hacia abajo
 (~25 s). Después: B para tarar, botón 0 del stylus para mover y H para la
 háptica.
+
+La v2 lee los objetos (geometría y pose en vivo) directamente de Gazebo y
+tiene cuatro modos hápticos (tecla M): AUTO, MODELO, SENSOR y ONDAS
+(variables de onda).
+
+- **Memoria técnica:** [`docs/memoria/`](docs/memoria/) (LaTeX; `latexmk -pdf Practica4.tex`)
+- **Pruebas dentro del contenedor del alias `omni`:**
+  `bash pruebas_sim/ejecutar_en_contenedor.sh pruebas_sim/<prueba>.py <script>`

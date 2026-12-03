@@ -63,7 +63,7 @@ QUÉ MUESTRA LA VENTANA
 1.1 Si probáis en OTRO ordenador (el que tiene el Omni), copiad allí la
     carpeta entera ~/Teleoperacion (USB, scp...). Tiene que quedar:
       ~/Teleoperacion/teleop_omni_kinova_p4_haptica.py
-      ~/Teleoperacion/objetos_teleop/anadir_objetos.sh, cubo.sdf, esfera.sdf
+      ~/Teleoperacion/objetos_teleop/anadir_objetos.sh, crear_objetos.py, objetos.json
 
 1.2 En el host:
       xhost +
@@ -96,11 +96,17 @@ QUÉ MUESTRA LA VENTANA
 
 1.6 T3 — objetos:
       bash /alumno/objetos_teleop/anadir_objetos.sh
-    DEBE SALIR: en Gazebo, un cubo azul (x=0.52, y=+0.16) y una esfera
-    naranja (x=0.54, y=-0.16) en el suelo, delante del robot.
-    Si no aparecen: copiad el error. Alternativa manual:
-      ros2 run ros_gz_sim create -world default -name cubo_teleop \
-        -file /alumno/objetos_teleop/cubo.sdf -x 0.52 -y 0.16 -z 0.06
+    DEBE SALIR: en Gazebo, delante del robot y en el suelo (objetos.json):
+      - cubo azul fijo de 12 cm      (x=0.52, y=+0.16)
+      - esfera naranja fija r=7.5 cm (x=0.54, y=-0.16)
+      - esfera amarilla fija r=4 cm  (x=0.33, y=+0.30)
+      - cubo VERDE MÓVIL de 5 cm     (x=0.45, y=0), justo debajo de la
+        posición inicial: se puede empujar o agarrar con la pinza.
+    Para volver a ponerlos en su sitio (p. ej. tras empujar el cubo móvil):
+      bash /alumno/objetos_teleop/anadir_objetos.sh --recrear
+    La v2 lee la posición y el tamaño de los objetos DIRECTAMENTE de Gazebo
+    (abajo a la izquierda pone "Objetos: 4 | fuente: Gazebo ...").
+    Si no aparecen: copiad el error.
 
 >>> ANOTAR (fase 1)
 
@@ -349,6 +355,41 @@ Cerrad el script (ESC) y relanzadlo con háptica:
 
 
 -------------------------------------------------------------------------
+5B. VERSIÓN 2: RETARDO + OPCIÓN 2 (después de la fase 5)
+-------------------------------------------------------------------------
+Cerrad la v1 (ESC). Una persona maneja SIN MIRAR Gazebo (dadle la vuelta
+a la pantalla o minimizadlo); otra supervisa Gazebo y el Omni.
+  python3 /alumno/teleop_omni_kinova_p4_v2.py --ros-args \
+    -p enable_haptics:=true -p haptic_max_force:=0.4
+  (+ los parámetros que hicieran falta en las fases 3-5)
+Teclas nuevas: +/- retardo POR SENTIDO (50 ms, hasta 1000); M modo
+háptico AUTO -> MODELO -> SENSOR -> ONDAS (cambiar de modo desarma: H).
+
+5B.1 Sin retardo (0 ms). Esperad a la posición inicial. Abajo a la
+     izquierda debe poner "Objetos: 4 | fuente: Gazebo". Guiándoos SOLO
+     por las vistas superior y lateral, tocad la esfera grande desde
+     arriba (B antes, sin contacto, y H). Modo AUTO = sensor.
+5B.2 Retardo 300 ms (+ seis veces). Repetid. Debe verse el círculo
+     amarillo (yema predicha) por delante de la azul y la v_max más baja.
+     Modo AUTO = MODELO: la fuerza sale del modelo local.
+5B.3 Modo ONDAS (M hasta "ONDAS", luego H) con 300 ms. Repetid el
+     contacto. Debería notarse más "blando"/amortiguado, y un pequeño
+     empujón al arrancar o parar en el aire (es normal en las ondas).
+5B.4 Retardo 1000 ms: ¿sigue siendo manejable con la predicción?
+5B.5 Cubo móvil (verde, debajo de la posición inicial): empujadlo de
+     lado o intentad agarrarlo (pinza abierta, bajar, botón delantero).
+     En las vistas debe moverse con él. Para recolocarlo:
+       bash /alumno/objetos_teleop/anadir_objetos.sh --recrear
+
+>>> ANOTAR (fase 5B)
+  [5Ba] 0 ms sin mirar Gazebo: ¿se llega a la esfera solo con las vistas?
+  [5Bb] 300 ms MODELO: ¿se nota el contacto? ¿estable? ¿la predicción ayuda?
+  [5Bc] 300 ms ONDAS: sensación comparada con MODELO. ¿Vibra?
+  [5Bd] 1000 ms: ¿manejable? ¿qué falla?
+  [5Be] Cubo móvil: ¿se empuja/agarra? ¿se actualiza en las vistas?
+
+
+-------------------------------------------------------------------------
 6. PROBLEMAS TÍPICOS
 -------------------------------------------------------------------------
   "SIN DATOS del Phantom"      sensable_phantom no corre o el topic es otro:
@@ -391,5 +432,10 @@ Ordenador: (este / el del laboratorio)   Omni: USB / LAN
 [5b]
 [5c]
 [5d]
+[5Ba]
+[5Bb]
+[5Bc]
+[5Bd]
+[5Be]
 Errores (texto exacto):
 Otras observaciones:
