@@ -65,6 +65,7 @@ try:
 except ImportError:  # sin numpy o sin el módulo: sin reflejo de tope
     guardia_topes = None
 import agarre
+import control_fuerza
 from std_msgs.msg import Float64
 
 
@@ -314,6 +315,7 @@ class TeleopOmniKinova(Node):
         self.t_home = time.monotonic()
         self.t_ee = 0.0
         self.contacto_bloqueado = False
+        self.ctrl_fuerza = control_fuerza.ControlFuerza()
         self.create_timer(1.0 / TASA_HAPTICA, self.paso_haptico)
         self.create_timer(0.05, self.actualizar_extremo)
 
@@ -794,19 +796,10 @@ class TeleopOmniKinova(Node):
             self.contacto_bloqueado = False
             residuo = self.residuo_fuerza()
             if self.contact_block and residuo is not None:
-                n = norma(self.fuerza_filtrada)
-                if n > UMBRAL_CONTACTO:
-                    u = [self.haptic_sign * x / n for x in self.fuerza_filtrada]
-                    proy = sum(vel[i] * u[i] for i in range(3))
-                    if proy < 0.0:
-                        vel = [vel[i] - proy * u[i] for i in range(3)]
-                        self.contacto_bloqueado = True
-                    # Cesión (admitancia): si aprieta más de FUERZA_CONTACTO_OBJ,
-                    # retroceder despacio a lo largo de la normal.
-                    exceso = n - FUERZA_CONTACTO_OBJ
-                    if exceso > 0.0:
-                        v_ret = min(V_RETIRADA_MAX, K_ADMITANCIA * exceso)
-                        vel = [vel[i] + v_ret * u[i] for i in range(3)]
+                # Control híbrido fuerza/velocidad (control_fuerza.py):
+                # tangencial en velocidad, normal en fuerza.
+                vel, self.contacto_bloqueado = self.ctrl_fuerza.aplicar(
+                    vel, self.fuerza_filtrada, ahora, self.haptic_sign)
 
             # Compensación muy sencilla: reducir la velocidad cuando hay retardo.
             factor = max(0.35, 1.0 - self.retardo_ms / 500.0)

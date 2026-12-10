@@ -69,6 +69,7 @@ try:
 except ImportError:
     guardia_topes = None
 import agarre
+import control_fuerza
 
 
 # ---------------------------------------------------------------- constantes
@@ -411,6 +412,7 @@ class TeleopP4V2(Node):
         self.f_filtrada = [0.0, 0.0, 0.0]
         self.contacto_n = 0.0
         self.contacto_bloqueado = False
+        self.ctrl_fuerza = control_fuerza.ControlFuerza()
         self.articulaciones = []
         self.dedo = None
         self.agarre = (agarre.DetectorAgarre(float(g('grip_squeeze')))
@@ -606,16 +608,9 @@ class TeleopP4V2(Node):
             vel = list(o['v'])
             if o.get('onda'):
                 vel = self.velocidad_desde_onda(o['u'], o['b'], res)
-            if self.contact_block and res is not None and self.contacto_n > UMBRAL_CONTACTO:
-                u = [self.haptic_sign * x / self.contacto_n for x in self.f_filtrada]
-                proy = sum(vel[i] * u[i] for i in range(3))
-                if proy < 0.0:
-                    vel = [vel[i] - proy * u[i] for i in range(3)]
-                    self.contacto_bloqueado = True
-                exceso = self.contacto_n - FUERZA_CONTACTO_OBJ
-                if exceso > 0.0:
-                    vr = min(V_RETIRADA_MAX, K_ADMITANCIA * exceso)
-                    vel = [vel[i] + vr * u[i] for i in range(3)]
+            if self.contact_block and res is not None:
+                vel, self.contacto_bloqueado = self.ctrl_fuerza.aplicar(
+                    vel, self.f_filtrada, time.monotonic(), self.haptic_sign)
             w = self.velocidad_orientacion(o['orientar'])
         if o is not None and fresca:
             self.pinza_remota = o['pinza']

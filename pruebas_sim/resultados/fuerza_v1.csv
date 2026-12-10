@@ -1,0 +1,379 @@
+fase,t,F_N,F_deseada_N,z
+baja (hasta tocar),0.1,0.01,0.0,0.6491
+baja (hasta tocar),0.2,0.02,0.0,0.6443
+baja (hasta tocar),0.3,0.02,0.0,0.6395
+baja (hasta tocar),0.4,0.02,0.0,0.637
+baja (hasta tocar),0.5,0.02,0.0,0.6321
+baja (hasta tocar),0.6,0.02,0.0,0.6273
+baja (hasta tocar),0.71,0.02,0.0,0.6224
+baja (hasta tocar),0.81,0.02,0.0,0.6199
+baja (hasta tocar),0.91,0.02,0.0,0.615
+baja (hasta tocar),1.01,0.07,0.0,0.6101
+baja (hasta tocar),1.11,0.03,0.0,0.6076
+baja (hasta tocar),1.22,0.02,0.0,0.6026
+baja (hasta tocar),1.32,0.02,0.0,0.5977
+baja (hasta tocar),1.42,0.02,0.0,0.5927
+baja (hasta tocar),1.52,0.03,0.0,0.5902
+baja (hasta tocar),1.62,0.01,0.0,0.5852
+baja (hasta tocar),1.72,0.02,0.0,0.5803
+baja (hasta tocar),1.82,0.02,0.0,0.5753
+baja (hasta tocar),1.93,0.02,0.0,0.5728
+baja (hasta tocar),2.03,0.02,0.0,0.5678
+baja (hasta tocar),2.13,0.02,0.0,0.5628
+baja (hasta tocar),2.23,0.02,0.0,0.5578
+baja (hasta tocar),2.33,0.02,0.0,0.5552
+baja (hasta tocar),2.44,0.03,0.0,0.5502
+baja (hasta tocar),2.54,0.01,0.0,0.5452
+baja (hasta tocar),2.64,0.02,0.0,0.5402
+baja (hasta tocar),2.74,0.02,0.0,0.5351
+baja (hasta tocar),2.84,0.02,0.0,0.5326
+baja (hasta tocar),2.94,0.02,0.0,0.5276
+baja (hasta tocar),3.04,0.02,0.0,0.5225
+baja (hasta tocar),3.14,0.02,0.0,0.5175
+baja (hasta tocar),3.24,0.02,0.0,0.515
+baja (hasta tocar),3.34,0.02,0.0,0.5074
+baja (hasta tocar),3.44,0.02,0.0,0.5024
+baja (hasta tocar),3.54,0.06,0.0,0.4998
+baja (hasta tocar),3.64,0.03,0.0,0.4948
+baja (hasta tocar),3.75,0.02,0.0,0.4897
+baja (hasta tocar),3.85,0.02,0.0,0.4872
+baja (hasta tocar),3.95,0.02,0.0,0.4821
+baja (hasta tocar),4.05,0.02,0.0,0.4771
+baja (hasta tocar),4.15,0.02,0.0,0.472
+baja (hasta tocar),4.25,0.02,0.0,0.4695
+baja (hasta tocar),4.35,0.02,0.0,0.4644
+baja (hasta tocar),4.45,0.02,0.0,0.4593
+baja (hasta tocar),4.55,0.02,0.0,0.4543
+baja (hasta tocar),4.66,0.02,0.0,0.4517
+baja (hasta tocar),4.76,0.02,0.0,0.4467
+baja (hasta tocar),4.86,0.02,0.0,0.4416
+baja (hasta tocar),4.96,0.02,0.0,0.4365
+baja (hasta tocar),5.06,0.04,0.0,0.434
+baja (hasta tocar),5.16,0.02,0.0,0.4289
+baja (hasta tocar),5.26,0.02,0.0,0.4239
+baja (hasta tocar),5.36,0.02,0.0,0.4213
+baja (hasta tocar),5.46,0.02,0.0,0.4162
+baja (hasta tocar),5.57,0.02,0.0,0.4112
+baja (hasta tocar),5.67,0.02,0.0,0.4061
+baja (hasta tocar),5.77,0.02,0.0,0.4036
+baja (hasta tocar),5.87,0.02,0.0,0.3985
+baja (hasta tocar),5.97,0.02,0.0,0.3934
+baja (hasta tocar),6.07,0.02,0.0,0.3884
+baja (hasta tocar),6.17,0.02,0.0,0.3858
+baja (hasta tocar),6.27,0.02,0.0,0.3808
+baja (hasta tocar),6.38,0.02,0.0,0.3757
+baja (hasta tocar),6.48,0.02,0.0,0.3732
+baja (hasta tocar),6.58,0.02,0.0,0.3681
+baja (hasta tocar),6.68,0.02,0.0,0.363
+baja (hasta tocar),6.78,0.02,0.0,0.358
+baja (hasta tocar),6.88,0.02,0.0,0.3554
+baja (hasta tocar),6.98,0.02,0.0,0.3504
+baja (hasta tocar),7.08,0.02,0.0,0.3453
+baja (hasta tocar),7.18,0.02,0.0,0.3402
+baja (hasta tocar),7.28,0.02,0.0,0.3377
+baja (hasta tocar),7.38,0.02,0.0,0.3326
+baja (hasta tocar),7.48,0.02,0.0,0.3276
+baja (hasta tocar),7.59,0.02,0.0,0.3251
+baja (hasta tocar),7.69,0.02,0.0,0.32
+baja (hasta tocar),7.79,0.02,0.0,0.3149
+baja (hasta tocar),7.89,0.02,0.0,0.3099
+baja (hasta tocar),7.99,0.02,0.0,0.3048
+baja (hasta tocar),8.09,0.02,0.0,0.2998
+empuje suave,0.1,0.01,0.0,0.2962
+empuje suave,0.2,0.01,0.0,0.2947
+empuje suave,0.3,0.01,0.0,0.2917
+empuje suave,0.41,0.01,0.0,0.2886
+empuje suave,0.51,0.01,0.0,0.2871
+empuje suave,0.61,0.01,0.0,0.2841
+empuje suave,0.71,0.01,0.0,0.2811
+empuje suave,0.81,0.01,0.0,0.278
+empuje suave,0.91,0.01,0.0,0.2765
+empuje suave,1.01,0.01,0.0,0.2735
+empuje suave,1.11,0.01,0.0,0.2705
+empuje suave,1.21,0.01,0.0,0.2675
+empuje suave,1.31,0.01,0.0,0.2659
+empuje suave,1.41,35.53,0.0,0.2629
+empuje suave,1.51,8.43,2.92,0.2635
+empuje suave,1.62,2.0,2.92,0.2649
+empuje suave,1.72,0.48,2.92,0.2649
+empuje suave,1.82,0.12,2.92,0.2644
+empuje suave,1.92,0.03,2.92,0.2638
+empuje suave,2.02,0.02,2.92,0.2636
+empuje suave,2.12,0.01,2.92,0.263
+empuje suave,2.22,0.01,2.92,0.2625
+empuje suave,2.33,56.7,2.82,0.262
+empuje suave,2.43,23.94,2.8,0.2624
+empuje suave,2.53,4.26,2.8,0.2648
+empuje suave,2.63,1.01,2.81,0.2654
+empuje suave,2.73,0.24,2.81,0.2652
+empuje suave,2.83,0.06,2.81,0.2644
+empuje suave,2.93,0.02,2.81,0.2637
+empuje suave,3.03,0.01,2.81,0.2629
+empuje suave,3.14,0.01,2.81,0.2622
+empuje suave,3.24,52.14,2.82,0.2619
+empuje suave,3.34,12.38,2.82,0.2636
+empuje suave,3.44,2.94,2.83,0.2658
+empuje suave,3.54,0.7,2.83,0.266
+empuje suave,3.64,0.17,2.83,0.2655
+empuje suave,3.75,0.04,2.83,0.2648
+empuje suave,3.85,0.02,2.83,0.2641
+empuje suave,3.95,0.01,2.83,0.2637
+empuje suave,4.05,0.01,2.83,0.2627
+empuje suave,4.15,0.01,2.83,0.262
+empuje suave,4.25,41.02,2.95,0.262
+empuje suave,4.35,9.74,2.94,0.2646
+empuje suave,4.45,2.31,2.95,0.2661
+empuje suave,4.55,0.55,2.95,0.2661
+empuje suave,4.65,0.14,2.95,0.2656
+empuje suave,4.75,0.04,2.95,0.2651
+empuje suave,4.85,0.02,2.95,0.2646
+empuje suave,4.96,0.01,2.95,0.2644
+empuje suave,5.06,0.01,2.95,0.2638
+empuje suave,5.16,0.01,2.95,0.2633
+empuje suave,5.26,0.01,2.95,0.2628
+empuje suave,5.36,0.01,2.95,0.2626
+empuje suave,5.46,0.01,2.95,0.2621
+empuje suave,5.56,40.06,2.82,0.2623
+empuje suave,5.66,9.51,2.82,0.2636
+empuje suave,5.76,2.26,2.82,0.2655
+empuje suave,5.86,0.54,2.82,0.2653
+empuje suave,5.96,0.13,2.82,0.2646
+empuje suave,6.06,0.04,2.82,0.2643
+empuje suave,6.17,0.02,2.82,0.2636
+empuje suave,6.27,0.01,2.82,0.2629
+empuje suave,6.37,0.01,2.82,0.2621
+empuje suave,6.47,31.81,2.85,0.2618
+empuje suave,6.57,7.55,2.85,0.264
+empuje suave,6.67,1.8,2.85,0.2654
+empuje suave,6.77,0.43,2.85,0.2653
+empuje suave,6.87,0.11,2.85,0.2647
+empuje suave,6.98,0.03,2.85,0.2641
+empuje suave,7.08,0.02,2.85,0.2634
+empuje suave,7.18,0.01,2.85,0.2627
+empuje suave,7.28,0.01,2.85,0.2624
+empuje suave,7.38,55.62,2.84,0.2618
+empuje suave,7.48,13.2,2.84,0.2639
+empuje suave,7.59,3.13,2.84,0.2651
+empuje suave,7.69,0.75,2.85,0.2659
+empuje suave,7.79,0.14,2.85,0.2654
+empuje suave,7.89,0.04,2.85,0.2647
+empuje suave,7.99,0.02,2.85,0.2644
+empuje suave,8.09,0.01,2.85,0.2637
+empuje suave,8.19,0.01,2.85,0.263
+empuje suave,8.29,0.01,2.85,0.2624
+empuje suave,8.39,73.61,2.85,0.262
+empuje suave,8.5,17.47,2.88,0.2621
+empuje suave,8.6,4.15,2.88,0.2647
+empuje suave,8.7,0.99,2.88,0.2655
+empuje suave,8.8,0.24,2.88,0.2654
+empuje suave,8.9,0.06,2.88,0.2648
+empuje suave,9.0,0.02,2.88,0.2642
+empuje suave,9.1,0.01,2.88,0.2636
+empuje suave,9.2,0.01,2.88,0.2629
+empuje suave,9.3,0.01,2.88,0.2623
+empuje suave,9.4,77.37,2.88,0.262
+empuje suave,9.5,18.36,2.85,0.263
+empuje suave,9.6,4.36,2.85,0.2653
+empuje suave,9.71,1.04,2.86,0.2655
+empuje suave,9.81,0.25,2.86,0.2651
+empuje suave,9.91,0.06,2.86,0.2644
+empuje suave,10.01,0.02,2.86,0.2638
+empuje fuerte,0.1,0.01,8.57,0.2633
+empuje fuerte,0.2,34.4,8.57,0.2621
+empuje fuerte,0.3,8.17,8.39,0.2626
+empuje fuerte,0.4,44.38,8.65,0.262
+empuje fuerte,0.5,10.54,8.65,0.2623
+empuje fuerte,0.61,2.5,8.66,0.2635
+empuje fuerte,0.71,0.6,8.67,0.2625
+empuje fuerte,0.81,80.5,8.67,0.2618
+empuje fuerte,0.91,19.11,8.41,0.262
+empuje fuerte,1.01,4.54,8.41,0.2633
+empuje fuerte,1.11,1.08,8.42,0.2623
+empuje fuerte,1.21,55.85,8.55,0.2619
+empuje fuerte,1.31,13.26,8.55,0.2629
+empuje fuerte,1.41,3.15,8.55,0.2642
+empuje fuerte,1.51,0.75,8.57,0.2632
+empuje fuerte,1.61,0.18,8.57,0.2626
+empuje fuerte,1.72,44.8,8.73,0.2616
+empuje fuerte,1.82,10.63,8.73,0.2635
+empuje fuerte,1.92,2.53,8.73,0.2641
+empuje fuerte,2.02,0.6,8.73,0.2636
+empuje fuerte,2.12,0.15,8.73,0.2627
+empuje fuerte,2.22,79.26,8.73,0.2617
+empuje fuerte,2.32,33.14,8.54,0.2627
+empuje fuerte,2.42,7.87,8.54,0.2644
+empuje fuerte,2.52,1.87,8.54,0.2643
+empuje fuerte,2.62,0.45,8.55,0.2631
+empuje fuerte,2.72,0.08,8.55,0.2619
+empuje fuerte,2.82,0.02,8.55,0.2613
+empuje fuerte,2.92,0.02,8.55,0.2601
+empuje fuerte,3.02,0.01,8.55,0.2589
+empuje fuerte,3.13,0.01,8.55,0.2577
+empuje fuerte,3.23,0.01,8.55,0.2571
+empuje fuerte,3.33,0.01,8.55,0.2559
+empuje fuerte,3.43,0.01,8.55,0.2547
+empuje fuerte,3.53,0.01,8.55,0.2535
+empuje fuerte,3.63,0.01,8.55,0.2529
+empuje fuerte,3.73,0.01,8.55,0.2517
+empuje fuerte,3.83,0.01,8.55,0.2505
+empuje fuerte,3.94,0.01,8.55,0.2494
+empuje fuerte,4.04,0.01,8.55,0.2482
+empuje fuerte,4.14,0.01,8.55,0.2476
+empuje fuerte,4.24,0.01,8.55,0.2464
+empuje fuerte,4.34,0.01,8.55,0.2452
+empuje fuerte,4.44,0.01,8.55,0.2435
+empuje fuerte,4.54,0.01,8.55,0.2429
+empuje fuerte,4.64,0.03,0.0,0.238
+empuje fuerte,4.74,0.04,0.0,0.2292
+empuje fuerte,4.84,0.04,0.0,0.2205
+empuje fuerte,4.94,0.04,0.0,0.2162
+empuje fuerte,5.04,75.47,9.0,0.2123
+empuje fuerte,5.14,17.91,9.0,0.2152
+empuje fuerte,5.25,4.25,9.0,0.2168
+empuje fuerte,5.35,1.01,9.0,0.2165
+empuje fuerte,5.45,0.24,9.0,0.2163
+empuje fuerte,5.55,0.06,9.0,0.2159
+empuje fuerte,5.65,0.02,9.0,0.2155
+empuje fuerte,5.75,0.01,9.0,0.2153
+empuje fuerte,5.85,0.01,9.0,0.2149
+empuje fuerte,5.95,0.01,9.0,0.2145
+empuje fuerte,6.05,0.01,9.0,0.2141
+empuje fuerte,6.16,0.01,9.0,0.2139
+empuje fuerte,6.26,0.01,9.0,0.2136
+empuje fuerte,6.36,0.01,9.0,0.2132
+empuje fuerte,6.46,0.01,9.0,0.2128
+empuje fuerte,6.56,0.01,9.0,0.2126
+empuje fuerte,6.66,0.01,9.0,0.2122
+empuje fuerte,6.76,75.91,9.0,0.212
+empuje fuerte,6.86,18.02,9.0,0.2149
+empuje fuerte,6.96,3.21,9.0,0.2163
+empuje fuerte,7.06,0.77,9.0,0.2162
+empuje fuerte,7.17,0.19,9.0,0.2158
+empuje fuerte,7.27,0.05,9.0,0.2154
+empuje fuerte,7.37,0.02,9.0,0.215
+empuje fuerte,7.47,0.01,9.0,0.2148
+empuje fuerte,7.57,0.01,9.0,0.2144
+empuje fuerte,7.67,0.01,9.0,0.214
+empuje fuerte,7.77,0.01,9.0,0.2137
+empuje fuerte,7.88,0.01,9.0,0.2135
+empuje fuerte,7.98,0.01,9.0,0.2131
+empuje fuerte,8.08,0.01,9.0,0.2127
+empuje fuerte,8.18,0.01,9.0,0.2123
+empuje fuerte,8.28,135.91,9.0,0.2121
+empuje fuerte,8.39,32.26,9.0,0.2126
+empuje fuerte,8.49,7.66,9.0,0.2154
+empuje fuerte,8.59,1.82,9.0,0.2168
+empuje fuerte,8.69,0.44,9.0,0.2164
+empuje fuerte,8.79,0.11,9.0,0.216
+empuje fuerte,8.89,0.03,9.0,0.2158
+empuje fuerte,9.0,0.02,9.0,0.2154
+empuje fuerte,9.1,0.01,9.0,0.215
+empuje fuerte,9.2,0.01,9.0,0.2147
+empuje fuerte,9.3,0.01,9.0,0.2145
+empuje fuerte,9.4,0.01,9.0,0.2141
+empuje fuerte,9.5,0.01,9.0,0.2137
+empuje fuerte,9.6,0.01,9.0,0.2133
+empuje fuerte,9.71,0.01,9.0,0.2131
+empuje fuerte,9.81,0.01,9.0,0.2127
+empuje fuerte,9.91,0.01,9.0,0.2124
+empuje fuerte,10.01,59.25,9.0,0.2122
+quieto,0.1,14.06,0.0,0.213
+quieto,0.2,3.34,0.0,0.2157
+quieto,0.3,0.8,0.0,0.2166
+quieto,0.4,0.19,0.0,0.2167
+quieto,0.51,0.05,0.0,0.2168
+quieto,0.61,0.02,0.0,0.2168
+quieto,0.71,0.01,0.0,0.2168
+quieto,0.81,0.01,0.0,0.2168
+quieto,0.91,0.01,0.0,0.2168
+quieto,1.01,0.01,0.0,0.2168
+quieto,1.11,0.01,0.0,0.2168
+quieto,1.21,0.01,0.0,0.2168
+quieto,1.31,0.01,0.0,0.2168
+quieto,1.41,0.01,0.0,0.2168
+quieto,1.52,0.01,0.0,0.2168
+quieto,1.62,0.01,0.0,0.2168
+quieto,1.72,0.01,0.0,0.2168
+quieto,1.82,0.01,0.0,0.2168
+quieto,1.92,0.01,0.0,0.2168
+quieto,2.02,0.01,0.0,0.2169
+quieto,2.13,0.01,0.0,0.2169
+quieto,2.23,0.01,0.0,0.2169
+quieto,2.33,0.01,0.0,0.2169
+quieto,2.43,0.01,0.0,0.2169
+quieto,2.53,0.01,0.0,0.2169
+quieto,2.63,0.01,0.0,0.2169
+quieto,2.73,0.01,0.0,0.2169
+quieto,2.83,0.01,0.0,0.2169
+quieto,2.93,0.01,0.0,0.2169
+quieto,3.03,0.01,0.0,0.2169
+quieto,3.13,0.01,0.0,0.2169
+quieto,3.23,0.01,0.0,0.2169
+quieto,3.34,0.01,0.0,0.2169
+quieto,3.44,0.01,0.0,0.2169
+quieto,3.54,0.01,0.0,0.2169
+quieto,3.64,0.01,0.0,0.2169
+quieto,3.74,0.01,0.0,0.2169
+quieto,3.84,0.01,0.0,0.2169
+quieto,3.95,0.01,0.0,0.2169
+quieto,4.05,0.01,0.0,0.2169
+quieto,4.15,0.01,0.0,0.2169
+quieto,4.25,0.01,0.0,0.2169
+quieto,4.35,0.01,0.0,0.2169
+quieto,4.45,0.01,0.0,0.2169
+quieto,4.55,0.01,0.0,0.2169
+quieto,4.65,0.01,0.0,0.2169
+quieto,4.75,0.01,0.0,0.2169
+quieto,4.85,0.01,0.0,0.2169
+quieto,4.96,0.01,0.0,0.2169
+quieto,5.06,0.01,0.0,0.2169
+quieto,5.16,0.01,0.0,0.2169
+quieto,5.26,0.01,0.0,0.2169
+quieto,5.36,0.01,0.0,0.2169
+quieto,5.47,0.01,0.0,0.2169
+quieto,5.57,0.01,0.0,0.2169
+quieto,5.67,0.01,0.0,0.2169
+quieto,5.77,0.01,0.0,0.2169
+quieto,5.87,0.01,0.0,0.2169
+quieto,5.97,0.01,0.0,0.2169
+quieto,6.07,0.01,0.0,0.2169
+subir,0.1,0.03,0.0,0.2204
+subir,0.2,0.04,0.0,0.2248
+subir,0.3,0.04,0.0,0.2334
+subir,0.4,0.04,0.0,0.2421
+subir,0.5,0.04,0.0,0.2465
+subir,0.61,0.04,0.0,0.2552
+subir,0.71,0.04,0.0,0.264
+subir,0.81,0.04,0.0,0.2728
+subir,0.91,0.04,0.0,0.2772
+subir,1.01,0.04,0.0,0.2904
+subir,1.11,0.04,0.0,0.2948
+subir,1.21,0.04,0.0,0.2948
+subir,1.31,0.0,0.0,0.2948
+subir,1.42,0.0,0.0,0.2948
+subir,1.52,0.0,0.0,0.2948
+subir,1.62,0.0,0.0,0.2948
+subir,1.72,0.0,0.0,0.2948
+subir,1.82,0.0,0.0,0.2948
+subir,1.93,0.0,0.0,0.2948
+subir,2.03,0.0,0.0,0.2948
+subir,2.13,0.0,0.0,0.2948
+subir,2.23,0.0,0.0,0.2948
+subir,2.34,0.0,0.0,0.2948
+subir,2.44,0.0,0.0,0.2948
+subir,2.54,0.0,0.0,0.2948
+subir,2.64,0.0,0.0,0.2948
+subir,2.74,0.0,0.0,0.2948
+subir,2.84,0.0,0.0,0.2948
+subir,2.94,0.0,0.0,0.2948
+subir,3.04,0.0,0.0,0.2948
+subir,3.14,0.0,0.0,0.2948
+subir,3.25,0.0,0.0,0.2948
+subir,3.35,0.0,0.0,0.2948
+subir,3.45,0.0,0.0,0.2948
+subir,3.55,0.0,0.0,0.2948
+subir,3.65,0.0,0.0,0.2948
+subir,3.75,0.0,0.0,0.2948
+subir,3.85,0.0,0.0,0.2948
+subir,3.96,0.0,0.0,0.2948
+subir,4.06,0.0,0.0,0.2948
