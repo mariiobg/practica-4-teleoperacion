@@ -150,18 +150,21 @@ ARM_JOINTS = [f'joint_{i}' for i in range(1, 8)]
 MAX_ANTIGUEDAD_OMNI = 0.30    # s; parada si se pierden los datos
 PASO_PINZA = 0.025            # por ciclo, ~2 s entre abierto/cerrado
 RETARDO_PASO_MS = 50
-RETARDO_MAX_MS = 300
+RETARDO_MAX_MS = 1000
 
 # Parámetros hápticos CONSERVADORES. No incrementar sin supervisión.
 TASA_HAPTICA = 50.0            # Hz; se procesa desde el bucle de Pygame (60 Hz)
 FMAX_HAPTICA = 0.15            # N por defecto (parámetro haptic_max_force)
 FMAX_HAPTICA_TOPE = 1.0        # N; tope absoluto aunque se pida más
 NORMA_FT_ABSURDA = 5000.0      # N; solo se descartan lecturas sin sentido
-GANANCIA_HAPTICA = 0.015       # N Omni / N residuales medidos en Kinova
+GANANCIA_HAPTICA = 0.05        # N Omni / N de contacto (antes 0.015: con el control de fuerza no se notaba)
 UMBRAL_CONTACTO = 1.5         # N respecto a la lectura de referencia
 MAX_ANTIGUEDAD_FUERZA = 0.25  # s; al perder lectura se envía fuerza cero
 ALFA_FILTRO = 0.25            # suavizado de medida
-RAMPA_HAPTICA = 0.6           # N/s, límite de variación de la orden
+AMORT_LIBRE = 1.5             # N/(m/s): fuerza al mover el brazo en vacío (0.1 m/s -> 0.15 N)
+AMORT_CARGA = 3.0             # N/(m/s) extra con la pinza cerrada (0.1 m/s -> 0.45 N en total)
+T_FONDO_AGARRE = 1.0          # s: con objeto agarrado, se resta su peso en ~1 s
+RAMPA_HAPTICA = 2.0           # N/s, límite de variación de la orden (0.6 no se notaba; 4.0 disparó el límite de velocidad del Omni)
 
 FONDO = (18, 24, 34)
 PANEL = (32, 43, 59)
@@ -271,6 +274,7 @@ class TeleopOmniKinova(Node):
         self.declare_parameter('haptic_max_force', FMAX_HAPTICA)
         # Bloquea la componente de velocidad que empuja contra un contacto.
         self.declare_parameter('contact_block', True)
+        self.declare_parameter('delay_ms', 0)        # retardo inicial de las órdenes (+/- lo cambia)
         self.declare_parameter('home_on_start', True)
         self.declare_parameter('home_position', HOME_DEFECTO)
         self.enable_haptics = bool(self.get_parameter('enable_haptics').value)
@@ -316,6 +320,7 @@ class TeleopOmniKinova(Node):
         self.t_ee = 0.0
         self.contacto_bloqueado = False
         self.ctrl_fuerza = control_fuerza.ControlFuerza()
+        self.fondo_agarre = None
         self.create_timer(1.0 / TASA_HAPTICA, self.paso_haptico)
         self.create_timer(0.05, self.actualizar_extremo)
 
@@ -343,7 +348,7 @@ class TeleopOmniKinova(Node):
         self.agarre = (agarre.DetectorAgarre(float(self.get_parameter('grip_squeeze').value))
                        if bool(self.get_parameter('grip_detect').value) else None)
         self.pinza_enviada = 0.0
-        self.retardo_ms = 0
+        self.retardo_ms = int(max(0, min(RETARDO_MAX_MS, int(self.get_parameter('delay_ms').value))))
         self.cola = deque(maxlen=60)
         self.ultimo_estado = 'Esperando posición del Phantom Omni...'
         self.habilitado = False
@@ -556,12 +561,39 @@ class TeleopOmniKinova(Node):
                      self.mando_habilitado and self.retardo_ms == 0)
         objetivo = [0.0, 0.0, 0.0]
         if datos_ok:
-            intensidad = self.contacto_n
-            if permitido and intensidad > UMBRAL_CONTACTO:
-                ganancia = (GANANCIA_HAPTICA *
-                            (intensidad - UMBRAL_CONTACTO) / intensidad)
-                f_tool = [self.haptic_sign * ganancia * x
-                          for x in self.fuerza_filtrada]
+            # Intensidad: la mayor entre la fuerza medida (sobre el umbral) y la
+            # fuerza deseada del control de fuerza (lo que empuja el operador).
+            # La medida es a golpes (contacto rígido); la deseada es continua
+            # mientras el control de fuerza está en contacto: así se nota una
+            # pared en vez de pulsos sueltos.
+            cf = self.ctrl_fuerza
+            f_med = self.fuerza_filtrada
+            if self.pinza_enviada > 0.3:
+                # Objeto agarrado: su peso es un fondo que se resta poco a poco
+                # (constante T_FONDO_AGARRE); solo se reflejan los cambios (golpes
+                # del objeto contra algo, tirón al levantar). Con el peso entero
+                # el stylus se desviaba y, al mandar velocidad, el robot también.
+                if self.fondo_agarre is None:
+                    self.fondo_agarre = list(f_med)
+                a = min(1.0, dt / T_FONDO_AGARRE)
+                self.fondo_agarre = [self.fondo_agarre[i] + a * (f_med[i] - self.fondo_agarre[i])
+                                     for i in range(3)]
+                f_med = [f_med[i] - self.fondo_agarre[i] for i in range(3)]
+                deseada = 0.0
+            else:
+                self.fondo_agarre = None
+                deseada = cf.f_deseada if (cf.activo and cf.u is not None) else 0.0
+            n_med = norma(f_med)
+            medida = max(0.0, n_med - UMBRAL_CONTACTO)
+            intensidad = max(medida, deseada)
+            if n_med > UMBRAL_CONTACTO:
+                direccion = [self.haptic_sign * x / n_med for x in f_med]
+            elif deseada > 0.0:
+                direccion = list(cf.u)          # ya lleva el signo
+            else:
+                direccion = None
+            if permitido and intensidad > 0.0 and direccion is not None:
+                f_tool = [GANANCIA_HAPTICA * intensidad * x for x in direccion]
                 # La orden de movimiento TOOL utiliza B = diag(signos)*axis_map.
                 # Una fuerza (vector dual) se devuelve con B^T. El offset de
                 # RViz NO aparece en esta expresión.
@@ -569,9 +601,19 @@ class TeleopOmniKinova(Node):
                     objetivo[j] = sum(self.axis_map[3*i+j] *
                                       self.signos[i] * f_tool[i]
                                       for i in range(3))
-                mag = norma(objetivo)
-                if mag > self.fmax_haptica:
-                    objetivo = [x*self.fmax_haptica/mag for x in objetivo]
+            # Sensación de mover el brazo, siempre (en todas las direcciones):
+            # amortiguamiento opuesto a la velocidad mandada al robot, mayor con
+            # un objeto agarrado. Es local (no pasa por el robot): con control en
+            # velocidad equivale a un muelle blando que centra el stylus.
+            if permitido:
+                c = AMORT_LIBRE + (AMORT_CARGA if self.pinza_enviada > 0.3 else 0.0)
+                f_amort = [-c * v for v in self.velocidad_enviada]
+                for j in range(3):
+                    objetivo[j] += sum(self.axis_map[3*i+j] * self.signos[i] * f_amort[i]
+                                       for i in range(3))
+            mag = norma(objetivo)
+            if mag > self.fmax_haptica:
+                objetivo = [x*self.fmax_haptica/mag for x in objetivo]
 
         # Limitación de la pendiente para evitar golpes bruscos. Al perder la
         # autorización se envía CERO directamente por seguridad.
@@ -798,8 +840,13 @@ class TeleopOmniKinova(Node):
             if self.contact_block and residuo is not None:
                 # Control híbrido fuerza/velocidad (control_fuerza.py):
                 # tangencial en velocidad, normal en fuerza.
-                vel, self.contacto_bloqueado = self.ctrl_fuerza.aplicar(
-                    vel, self.fuerza_filtrada, ahora, self.haptic_sign)
+                # Con la pinza cerrada (objeto agarrado), el peso del objeto no es
+                # un contacto: sin esto, al levantar se limitaba la subida a 4 mm/s.
+                if self.pinza_enviada > 0.3:
+                    self.ctrl_fuerza.reiniciar()
+                else:
+                    vel, self.contacto_bloqueado = self.ctrl_fuerza.aplicar(
+                        vel, self.fuerza_filtrada, ahora, self.haptic_sign)
 
             # Compensación muy sencilla: reducir la velocidad cuando hay retardo.
             factor = max(0.35, 1.0 - self.retardo_ms / 500.0)

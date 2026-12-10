@@ -91,7 +91,8 @@ GANANCIA = 2.0                # (m/s)/m
 ZONA_MUERTA = 0.005           # m
 VELOCIDAD_MAX = 0.10          # m/s
 VELOCIDAD_TOPE = 0.2
-T0_RETARDO = 0.25             # s; v_max_ef = v_max / (1 + RTT/T0)
+T0_RETARDO = 0.6              # s; v_max_ef = v_max / (1 + RTT/T0) (0.25 dejaba 1 cm/s con RTT 2 s: no se movía)
+V_MIN_COMP = 0.025            # m/s: la compensación nunca baja de aquí
 WATCHDOG_REMOTO = 0.30        # s sin órdenes -> el remoto para
 MAX_ANTIGUEDAD_OMNI = 0.30
 RETARDO_PASO_MS = 50
@@ -119,7 +120,10 @@ TIMEOUT_HOME = 120.0
 # Háptica (lado operador)
 FMAX_HAPTICA = 0.15
 FMAX_HAPTICA_TOPE = 1.0
-GANANCIA_HAPTICA = 0.015      # N Omni / N medidos
+GANANCIA_HAPTICA = 0.05       # N Omni / N medidos (antes 0.015, no se notaba)
+AMORT_LIBRE = 1.5             # N/(m/s) al mover el brazo en vacío
+AMORT_CARGA = 3.0             # N/(m/s) extra con la pinza cerrada
+T_FONDO_AGARRE = 1.0          # s: con objeto agarrado, se resta su peso
 RIGIDEZ_MODELO = 30.0         # N/m de penetración de la yema predicha
 RADIO_YEMA = 0.015            # m
 MODOS_HAPTICA = ('AUTO', 'MODELO', 'SENSOR', 'ONDAS')
@@ -289,6 +293,7 @@ class TeleopP4V2(Node):
         dp('home_on_start', True)
         dp('home_position', HOME_DEFECTO)
         dp('delay_ms', 0)             # retardo de UN sentido (ida = vuelta)
+        dp('compensation', True)      # false: sin reducir v_max con el RTT (prueba 2.5)
         dp('jitter_ms', 0.0)
         dp('packet_loss', 0.0)        # 0..0.5
         dp('objects_file', '')        # JSON de objetos (por defecto objetos_teleop/objetos.json)
@@ -318,6 +323,7 @@ class TeleopP4V2(Node):
         self.gain = float(g('gain'))
         self.deadzone = max(0.0, float(g('deadzone')))
         self.v_max = limitar(float(g('v_max')), 0.0, VELOCIDAD_TOPE)
+        self.compensacion = bool(g('compensation'))
         self.boton_deadman = int(g('deadman_button'))
         self.boton_pinza = int(g('gripper_button'))
         self.ft_frame = str(g('ft_frame')).strip('/')
@@ -413,6 +419,7 @@ class TeleopP4V2(Node):
         self.contacto_n = 0.0
         self.contacto_bloqueado = False
         self.ctrl_fuerza = control_fuerza.ControlFuerza()
+        self.fondo_agarre = None
         self.articulaciones = []
         self.dedo = None
         self.agarre = (agarre.DetectorAgarre(float(g('grip_squeeze')))
@@ -469,7 +476,9 @@ class TeleopP4V2(Node):
 
     @property
     def v_max_efectiva(self):
-        return self.v_max / (1.0 + self.rtt / T0_RETARDO)
+        if not self.compensacion:
+            return self.v_max
+        return min(self.v_max, max(V_MIN_COMP, self.v_max / (1.0 + self.rtt / T0_RETARDO)))
 
     # ------------------------------------------------------------ callbacks
     def recibir_omni(self, msg):
@@ -608,7 +617,9 @@ class TeleopP4V2(Node):
             vel = list(o['v'])
             if o.get('onda'):
                 vel = self.velocidad_desde_onda(o['u'], o['b'], res)
-            if self.contact_block and res is not None:
+            if self.contact_block and res is not None and self.pinza_remota > 0.3:
+                self.ctrl_fuerza.reiniciar()      # objeto agarrado: su peso no es contacto
+            elif self.contact_block and res is not None:
                 vel, self.contacto_bloqueado = self.ctrl_fuerza.aplicar(
                     vel, self.f_filtrada, time.monotonic(), self.haptic_sign)
             w = self.velocidad_orientacion(o['orientar'])
@@ -917,8 +928,19 @@ class TeleopP4V2(Node):
         permitido = (self.haptica_armada and self.mando_habilitado and tele_ok and
                      not (modo == 'SENSOR' and self.rtt > 0.0 and not self.sensor_con_retardo))
         objetivo_base = [0.0, 0.0, 0.0]   # fuerza deseada en ejes del robot (N Omni)
+        if self.pinza <= 0.3:
+            self.fondo_agarre = None
         if permitido and modo == 'SENSOR' and self.tele['f_res'] is not None:
             f = self.tele['f_res']
+            if self.pinza > 0.3:
+                # Objeto agarrado: su peso se resta en ~T_FONDO_AGARRE s y solo se
+                # reflejan los cambios (si no, desviaba el stylus; igual que v1).
+                if self.fondo_agarre is None:
+                    self.fondo_agarre = list(f)
+                a = min(1.0, dt / T_FONDO_AGARRE)
+                self.fondo_agarre = [self.fondo_agarre[i] + a * (f[i] - self.fondo_agarre[i])
+                                     for i in range(3)]
+                f = [f[i] - self.fondo_agarre[i] for i in range(3)]
             n = norma(f)
             if n > UMBRAL_CONTACTO:
                 g = GANANCIA_HAPTICA * (n - UMBRAL_CONTACTO) / n
@@ -934,6 +956,12 @@ class TeleopP4V2(Node):
                 self.penetracion = pen
                 objetivo_base = [self.k_modelo * pen * x for x in nrm]
             self.fuente_haptica = 'modelo local (yema predicha)'
+        # Sensación de mover el brazo (no en ONDAS, que ya lleva su b·ẋ_m):
+        # amortiguamiento local opuesto a la velocidad ORDENADA (sin retardo,
+        # así que es estable con cualquier retardo); mayor con la pinza cerrada.
+        if permitido and modo != 'ONDAS':
+            c = AMORT_LIBRE + (AMORT_CARGA if self.pinza > 0.3 else 0.0)
+            objetivo_base = [objetivo_base[i] - c * self.v_orden[i] for i in range(3)]
         # Ejes robot -> ejes Omni: B^T con B = diag(signos) * axis_map.
         objetivo = [sum(self.axis_map[3*i+j] * self.signos[i] * objetivo_base[i]
                         for i in range(3)) for j in range(3)]
@@ -943,7 +971,7 @@ class TeleopP4V2(Node):
         if not permitido:
             salida = [0.0, 0.0, 0.0]
         else:
-            paso = max(0.6, 4.0 * self.fmax) * dt
+            paso = min(2.0, max(0.6, 4.0 * self.fmax)) * dt   # ≤2 N/s: con 4 N/s el Omni saltó por velocidad (v1)
             salida = [self.fuerza_publicada[i] +
                       limitar(objetivo[i] - self.fuerza_publicada[i], -paso, paso)
                       for i in range(3)]

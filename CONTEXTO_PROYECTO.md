@@ -354,3 +354,23 @@ Omni real, en simulación o sin probar.
     como «pendiente».
   - Guía: objetos nuevos y fase **5B** (v2 con el Omni real) con su
     plantilla.
+- 2026-12-10 (Claude, con Mario, laboratorio con el Omni REAL):
+  - Nuevo `control_fuerza.py`: control híbrido fuerza/velocidad del contacto
+    (tangencial en velocidad, normal en fuerza con F_d proporcional al empuje)
+    en v1 y v2, en lugar del reflejo por umbral. En simulación
+    (`prueba_v1_fuerza`): media cerca de F_d, pero picos de 70-130 N al
+    impactar (contacto rígido). Se apaga con la pinza cerrada (el peso del
+    objeto frenaba la subida a 4 mm/s; comprobado con el Omni real).
+  - Háptica v1 (Omni real): no se notaba (ganancia 0.015 y rampa 0.6 N/s).
+    Ahora ganancia 0.05, rampa 2 N/s (con 4 N/s el driver saltó con «Device
+    exceeded the maximum velocity limit»; se recupera relanzando el driver),
+    intensidad = máx(medida, F_d). Con la pinza cerrada se resta el peso del
+    objeto en ~1 s (si no, desviaba el stylus y los ejes). Amortiguamiento
+    local siempre activo (AMORT_LIBRE 1.5, +AMORT_CARGA 3.0 N/(m/s) con la
+    pinza cerrada). Probado con el Omni real: «ya va bien».
+  - v1: parámetro `delay_ms` (antes se ignoraba), máximo 1000 ms.
+  - v2: mismas mejoras de háptica (amortiguamiento salvo en ONDAS, resta del
+    peso en SENSOR, rampa ≤ 2 N/s); compensación más suave
+    (T0 = 0.6 s, mínimo 0.025 m/s; con T0 = 0.25 y 1000 ms el robot apenas se
+    movía) y parámetro `compensation` (false para la prueba 2.5). Con el Omni
+    real: a 300 ms se mueve pero cuesta; los cambios de compensación, SIN probar.
