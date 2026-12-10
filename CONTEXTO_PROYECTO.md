@@ -41,6 +41,7 @@ No fiarse de suposiciones antiguas: estos datos están comprobados.
 | Gazebo desde Python | La imagen trae las bindings `gz.transport13` / `gz.msgs10` (con `/opt/ros/jazzy/setup.bash` cargado). El servicio `/world/default/scene/info` (Empty → Scene) da la geometría y el color de cada modelo (`Geometry.type`: 0 caja, 2 esfera) y el topic `/world/default/pose/info` (Pose_V) la pose en vivo de todos los modelos, también de los estáticos. Comprobado en simulación el 2026-12-03. |
 | Contenedor y pruebas | El alias `omni` (`~/omni_docker.sh`) crea/arranca `kinova-phantom_container` **sin `--rm`** y monta `~/Teleoperacion` en `/alumno`: si el repo se clona en `~/Teleoperacion/practica4-teleoperacion`, dentro está en `/alumno/practica4-teleoperacion`. Para probar dentro de ese contenedor sin interferir se usa `ROS_DOMAIN_ID=88` y `GZ_PARTITION=p4sim` (`pruebas_sim/ejecutar_en_contenedor.sh`). |
 | Gazebo sin pantalla | La GUI de gz se cae sin pantalla y arrastra al servidor. Para pruebas se usa una copia del launch con `gz_args "-s -r {world}"` (ver `pruebas_sim/`). |
+| Cámaras en Gazebo | Comprobado el 2026-12-10 (portátil con RTX 3050). (1) El mundo `gen3_ft_world.sdf` y el robot cargan **cada uno** el sistema `Sensors` (ogre): en cuanto se crea una cámara, los dos crean la escena `scene` y Gazebo se cae. Solución: `lanzar_sim_camaras.sh` usa una copia del mundo sin su `Sensors`. (2) Hace falta la **GPU NVIDIA** en el contenedor (`--gpus all -e NVIDIA_DRIVER_CAPABILITIES=all`, y en portátiles con gráfica integrada también `-e __NV_PRIME_RENDER_OFFLOAD=1 -e __GLX_VENDOR_LIBRARY_NAME=nvidia`). Con la Intel por `/dev/dri` Ogre no crea los buffers («Cannot create GL vertex buffer») y Gazebo se cae; sin las variables PRIME dibuja con la CPU (llvmpipe): la simulación va al 1 % del tiempo real y las cámaras a ~4 fps. Con la NVIDIA: tiempo real (RTF 0.98), cámaras a 15 fps y GPU al 44 %. (3) Aunque Gazebo vaya sin ventana (`-s`), Ogre necesita un servidor X (`DISPLAY`). Las imágenes se leen con `gz.transport13` (`gz.msgs10.Image`, RGB). |
 
 ## 3. Arranque real (resumen; detalle en `GUIA_PRUEBAS_P4.txt`)
 
@@ -75,6 +76,9 @@ está en marcha. Si se cierra T1, se borra el contenedor (salvo `/alumno`).
 | `README_P4_HAPTICA.txt` | Notas de arranque y parámetros de la v1 (algo anteriores a la posición inicial; manda la guía). |
 | `objetos_teleop/` | `objetos.json` (lista única de objetos), `crear_objetos.py` (genera el SDF y los crea; `--recrear` los vuelve a poner en su sitio) y `anadir_objetos.sh`. |
 | `pruebas_sim/` | Pruebas automáticas sin Omni contra Gazebo sin pantalla (ver su README), en un contenedor aparte (`ejecutar.sh`) o dentro del abierto (`ejecutar_en_contenedor.sh`). Resultados en `resultados/` y `capturas/`. |
+| `camaras_gazebo.py` | Lado remoto de la interfaz con cámaras: crea 4 cámaras invisibles en Gazebo (vista general, eje X, eje Y y pinza), recibe las imágenes y mueve la de la pinza con `set_pose` siguiendo `end_effector_link`. |
+| `interfaz_camaras.py` | Interfaz del operador con cámaras (v2 con `-p ui:=camaras`). |
+| `lanzar_sim_camaras.sh` | Lanza Gazebo como T1 pero preparado para las cámaras (mundo sin el `Sensors` duplicado). `--sin-ventana` para pruebas. |
 | `docs/memoria/` | Memoria técnica en LaTeX (`Practica4.tex`, estilo de la P3). Compilar con `latexmk -pdf Practica4.tex`. |
 | `teleop_omni_kinova_p4_haptica.orig.py` | Script original que se recibió, antes de los arreglos. No se versiona (está en `.gitignore`); solo como referencia local. |
 
@@ -179,6 +183,35 @@ está en marcha. Si se cierra T1, se borra el contenedor (salvo `/alumno`).
   desde la TF, los objetos (el más cercano con borde amarillo), la yema real
   en azul, la predicha en amarillo y la fuerza en rojo. Capturas en
   `pruebas_sim/capturas/`.
+- **v2 con cámaras** (`-p ui:=camaras`, 2026-12-10). El profesor dijo que la
+  interfaz anterior era demasiado técnica. Diseño nuevo, 1280×800:
+  - Una cámara grande (por defecto la vista general, picada desde la derecha
+    del robot) y tres pequeñas debajo: desde el eje X, desde el eje Y y la
+    cámara de la pinza (mira hacia donde apunta la pinza). Clic en una pequeña
+    (o TAB) para verla en grande.
+  - A la derecha solo lo necesario: estado (MOVIENDO / PARADO), retardo,
+    **distancia de la pinza al objeto más cercano** (cifra, nombre y barra
+    que se llena al acercarse; idea del profesor), altura sobre el suelo,
+    pinza, háptica y avisos (contacto, tope, sin tarar).
+  - Posiciones del Omni y del robot, articulaciones, fuerzas y retardo en
+    secciones desplegables cerradas por defecto (solo una abierta).
+  - El vídeo es telemetría: llega por el canal de vuelta con el mismo retardo.
+    Con retardo se dibuja encima la yema **predicha** (círculo amarillo),
+    proyectada con la pose y el campo de visión de cada cámara.
+  - **Ancho de banda** (propuesta del profesor, 2026-12-10). La configuración
+    de vídeo viaja en las órdenes (canal de ida, con retardo): qué cámaras
+    están encendidas, cuál va en grande y el tamaño de captura.
+    - Botón ON/OFF en cada cámara pequeña. Una cámara apagada se borra de
+      Gazebo (`/world/<mundo>/remove`): no se dibuja ni publica su topic. La
+      grande no se puede apagar.
+    - Tamaño de captura 320×180 / 640×360 / 960×540: es el del sensor (al
+      cambiarlo se vuelven a crear las cámaras).
+    - Solo se mandan fotogramas nuevos, en JPEG (calidad 70, OpenCV), por un
+      canal de vídeo propio. La grande a tamaño completo y 30 fps; las
+      pequeñas a mitad de tamaño y 5 fps.
+    - La interfaz muestra los KB/s de vídeo que llegan y lo que serían sin
+      comprimir. Medidas en la bitácora (2026-12-10, fluidez).
+  - Pendiente: fuerza como barra de progreso (cuando la interfaz esté cerrada).
 
 ## 6. Controles (v1; la v2 añade +/- por sentido y M)
 
@@ -261,6 +294,7 @@ trabaja en una rama propia. Estados: `libre` · `en curso` · `hecha` ·
 | T7 | Punto extra: operador y robot en dos ordenadores (misma red, `--net=host`, mismo `ROS_DOMAIN_ID`). Probar primero con `ros2 topic hz` entre ellos. | Dos PCs en el laboratorio | | libre |
 | T8 | Mejora: leer la posición real de los objetos de Gazebo (o generar `objects_file` desde `anadir_objetos.sh`) para que la vista y el modelo háptico de la v2 no dependan de valores fijos. Probar con `pruebas_sim/`. | Nada (sin hardware) | Mario (Claude) | hecha (en simulación) |
 | T9 | Opcional, para la memoria: variables de onda como alternativa a la háptica por modelo y comparación con retardo. | Nada (sin hardware) | Mario (Claude) | hecha (en simulación); falta probar la sensación con el Omni real (fase 5B.3) |
+| T11 | Interfaz con cámaras (petición del profesor): `interfaz_camaras.py` + `camaras_gazebo.py`. Siguiente: barra de fuerza; probarla con el Omni real. | GPU NVIDIA | Antonio (Claude) | hecha en simulación (rama `antonio/interfaz-camaras`, ver `INTERFAZ_CAMARAS.md`); falta probarla con el Omni real y la barra de fuerza |
 | T10 | Suavizar el ciclo límite del reflejo de contacto (la fuerza oscila entre 2 y 40 N en todos los modos): admitancia continua en vez de conmutar por umbral. | Nada (sin hardware) | | libre |
 
 ### Limitaciones conocidas
@@ -374,3 +408,36 @@ Omni real, en simulación o sin probar.
     (T0 = 0.6 s, mínimo 0.025 m/s; con T0 = 0.25 y 1000 ms el robot apenas se
     movía) y parámetro `compensation` (false para la prueba 2.5). Con el Omni
     real: a 300 ms se mueve pero cuesta; los cambios de compensación, SIN probar.
+- 2026-12-10 (Claude, con Antonio): **T11, interfaz con cámaras** (rama
+  `antonio/interfaz-camaras`, sobre `mario/botones-omni`; resumen para
+  integrarla en `INTERFAZ_CAMARAS.md`).
+  - Diagnóstico de las cámaras en Gazebo: se caía por el `Sensors` duplicado
+    (mundo + robot) y sin GPU NVIDIA. Nuevo `lanzar_sim_camaras.sh`.
+  - Nuevos `camaras_gazebo.py` e `interfaz_camaras.py`; la v2 los usa con
+    `-p ui:=camaras` (por defecto sigue la interfaz clásica). Cambios en la
+    v2: parámetro `ui`, imágenes en la telemetría, clic/TAB y `dist_cercano`
+    (distancia al objeto más cercano sin contar el suelo).
+  - `pruebas_sim/prueba_v2_camaras.py` con `ejecutar_camaras.sh`: llegan las
+    4 cámaras (640×360, ~13 fps), la de la pinza va con el extremo (3 cm) y la
+    distancia se calcula. RESULTADO: TODO OK. Capturas `v3_camaras_*.png`.
+    Sin probar con el Omni real.
+- 2026-12-10 (Claude, con Antonio): **T11, ancho de banda del vídeo**
+  (propuesta del profesor): ON/OFF por cámara (se borran de Gazebo),
+  tamaño de captura seleccionable, JPEG y solo fotogramas nuevos, medida de
+  KB/s en la interfaz. `prueba_v2_camaras`: TODO OK (medidas en la sección
+  5.4). Arreglado también el arranque con GPU en portátiles (variables PRIME).
+- 2026-12-10 (Claude, con Antonio): **fluidez de la interfaz con cámaras**.
+  - Causa de los tirones: las llamadas a servicios de gz.transport desde
+    Python no sueltan el GIL mientras esperan (medido: otro hilo pasa de 944
+    a 10 vueltas/s), así que congelaban la v2 entera 1-3 s cada poco.
+  - **`objetos_gazebo.py` (cambio en código de Mario)**: `scene/info` ya no se
+    pide cada 2 s, sino al arrancar y cuando `pose/info` trae un objeto
+    `_teleop` desconocido. Las poses siguen en vivo por `pose/info`.
+  - `camaras_gazebo.py`: crear/borrar/mover cámaras en un subproceso
+    (`camaras_gazebo.py --servidor`); vídeo por un canal propio con el
+    retardo de vuelta (cada fotograma en cuanto llega); sensores a 30 fps;
+    la interfaz solo reescala cuando llega un fotograma nuevo.
+  - Resultado (`prueba_v2_camaras`, TODO OK): la grande a 29.5 fps estables,
+    las pequeñas a 5 fps; 4 cámaras a 640×360 ≈ 340 KB/s (sin comprimir
+    ≈ 22 MB/s); solo la grande ≈ 115 / 285 / 515 KB/s a 320×180 / 640×360 /
+    960×540.

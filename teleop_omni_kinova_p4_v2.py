@@ -70,6 +70,11 @@ except ImportError:
     guardia_topes = None
 import agarre
 import control_fuerza
+try:
+    import camaras_gazebo
+    import interfaz_camaras
+except ImportError:          # sin bindings de gz: solo la interfaz clásica
+    camaras_gazebo = interfaz_camaras = None
 
 
 # ---------------------------------------------------------------- constantes
@@ -307,6 +312,9 @@ class TeleopP4V2(Node):
         # SOLO para experimentos (pruebas_sim/prueba_v2_ondas.py): permite el modo
         # SENSOR con retardo para medir por qué está bloqueado. No usar con el Omni.
         dp('experimental_sensor_delay', False)
+        # Interfaz: 'clasica' (vistas 2D) o 'camaras' (cámaras de Gazebo; necesita
+        # GPU NVIDIA y lanzar Gazebo con lanzar_sim_camaras.sh, ver camaras_gazebo.py).
+        dp('ui', 'clasica')
         g = lambda n: self.get_parameter(n).value  # noqa: E731
 
         self.enable_haptics = bool(g('enable_haptics'))
@@ -342,6 +350,21 @@ class TeleopP4V2(Node):
             except Exception as exc:          # noqa: BLE001
                 self.get_logger().warning(f'No se leen los objetos de Gazebo ({exc}); '
                                           f'uso {self.fuente_objetos}')
+
+        self.ui = str(g('ui')).lower()
+        self.camaras = None
+        self.estado_ui = None         # lado operador de la interfaz con cámaras
+        if self.ui == 'camaras':
+            if camaras_gazebo is None:
+                raise RuntimeError('ui:=camaras necesita camaras_gazebo.py y las bindings de gz')
+            # Canal de vídeo: como el de vuelta (mismo retardo, jitter y pérdidas),
+            # pero cada fotograma se manda en cuanto llega de Gazebo.
+            self.canal_video = CanalRetardo(float(g('jitter_ms')),
+                                            limitar(float(g('packet_loss')), 0.0, 0.5))
+            self.camaras = camaras_gazebo.CamarasGazebo(
+                str(g('gz_world')), lambda: (getattr(self, 'ee_pos', None), getattr(self, 'ee_quat', None)),
+                lambda foto: self.canal_video.enviar(foto, time.monotonic()))
+            self.estado_ui = interfaz_camaras.EstadoUI()
 
         perdida = limitar(float(g('packet_loss')), 0.0, 0.5)
         jitter = max(0.0, float(g('jitter_ms')))
@@ -401,6 +424,7 @@ class TeleopP4V2(Node):
         self.fuente_haptica = '-'
         self.penetracion = 0.0
         self.dist_objeto = None
+        self.dist_cercano = None      # como dist_objeto, pero sin contar el suelo
         self.yema_pred = None
         self.ee_pred = None
         self.t_ultima_haptica = time.monotonic()
@@ -590,6 +614,8 @@ class TeleopP4V2(Node):
             self.orden_remota = orden
             self.t_orden_remota = ahora
         o = self.orden_remota
+        if self.camaras is not None and o is not None:
+            self.camaras.configurar(o.get('camaras'))
         # Tara pedida por el operador (llega con retardo, se hace en remoto).
         if o is not None and o['tarar'] != self.tarar_hecho:
             self.tarar_hecho = o['tarar']
@@ -740,6 +766,7 @@ class TeleopP4V2(Node):
             'sujeto': self.agarre is not None and self.agarre.sujeto,
             'objetos': (self.lector_objetos.objetos()
                         if self.lector_objetos is not None else None),
+            'camaras': self.camaras.paquete() if self.camaras is not None else None,
         }
         self.canal_vuelta.enviar(paquete, ahora)
 
@@ -803,6 +830,8 @@ class TeleopP4V2(Node):
         for paquete in self.canal_vuelta.recibir(ahora):
             self.tele = paquete
             self.t_tele = ahora
+            if self.estado_ui is not None:
+                self.estado_ui.recibir(paquete.get('camaras'))
             if paquete.get('objetos'):
                 self.objetos = paquete['objetos']
                 self.fuente_objetos = 'Gazebo (telemetria, pose en vivo)'
@@ -854,7 +883,8 @@ class TeleopP4V2(Node):
         orden = {'t': ahora, 'v': v, 'deadman': self.mando_habilitado,
                  'home': self.homing, 'home_id': self.home_id, 'home_pos': self.home,
                  'orientar': self.orientar, 'pinza': self.pinza, 'tarar': self.tarar_id,
-                 'onda': onda, 'u': self.u_onda[:], 'b': self.b_onda}
+                 'onda': onda, 'u': self.u_onda[:], 'b': self.b_onda,
+                 'camaras': self.estado_ui.config() if self.estado_ui is not None else None}
         self.canal_ida.enviar(orden, ahora)
         self.historial_ordenes.append((ahora, v[:] if self.mando_habilitado else [0.0] * 3,
                                        1.0 / TASA_ORDEN))
@@ -888,7 +918,7 @@ class TeleopP4V2(Node):
         """Display predictivo: telemetría retardada + órdenes aún no reflejadas."""
         t = self.tele
         if t is None or t['ee'] is None:
-            self.ee_pred = self.yema_pred = self.dist_objeto = None
+            self.ee_pred = self.yema_pred = self.dist_objeto = self.dist_cercano = None
             return
         dx = [0.0, 0.0, 0.0]
         for (ts, v, dt) in self.historial_ordenes:
@@ -908,6 +938,9 @@ class TeleopP4V2(Node):
             if mejor is None or d < mejor[0]:
                 mejor = (d, nrm, obj['nombre'])
         self.dist_objeto = mejor
+        # Para la interfaz con cámaras: lo mismo, pero sin contar el suelo.
+        self.dist_cercano = min(((*distancia_objeto(self.yema_pred, o), o['nombre'])
+                                 for o in self.objetos), key=lambda x: x[0], default=None)
 
     def modo_efectivo(self):
         modo = MODOS_HAPTICA[self.modo_haptica]
@@ -992,6 +1025,8 @@ class TeleopP4V2(Node):
         self.haptica_armada = False
         if self.lector_objetos is not None:
             self.lector_objetos.cerrar()
+        if self.camaras is not None:
+            self.camaras.cerrar()
         self.canal_ida.cola.clear()
         self.orden_remota = None
         for _ in range(5):
@@ -1245,6 +1280,7 @@ def ejecutar():
     fuentes = (pygame.font.SysFont('dejavusans', 20, bold=True),
                pygame.font.SysFont('dejavusans', 17),
                pygame.font.SysFont('dejavusans', 14))
+    ui = nodo.estado_ui
     vistas = [Vista((585, 92, 680, 340), (0, 1), (-0.25, 0.95), (-0.6, 0.6),
                     'VISTA SUPERIOR (X arriba, Y a la izquierda)'),
               Vista((585, 440, 680, 352), (0, 2), (-0.35, 1.0), (-0.02, 0.95),
@@ -1259,6 +1295,10 @@ def ejecutar():
             for ev in pygame.event.get():
                 if ev.type == pygame.QUIT:
                     activo = False
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and ui is not None:
+                    ui.clic(ev.pos)
+                elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_TAB and ui is not None:
+                    ui.siguiente_camara()
                 elif ev.type == pygame.KEYDOWN:
                     k = ev.key
                     if k == pygame.K_ESCAPE:
@@ -1295,7 +1335,10 @@ def ejecutar():
             if ahora >= siguiente:
                 nodo.paso(mover, abrir, cerrar)
                 siguiente = ahora + 1.0 / TASA_ORDEN
-            dibujar(pant, nodo, fuentes, vistas)
+            if ui is not None:
+                interfaz_camaras.dibujar(pant, nodo, fuentes, ui)
+            else:
+                dibujar(pant, nodo, fuentes, vistas)
             reloj.tick(60)
     except KeyboardInterrupt:
         pass

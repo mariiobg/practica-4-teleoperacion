@@ -380,6 +380,22 @@ háptico AUTO -> MODELO -> SENSOR -> ONDAS (cambiar de modo desarma: H).
      lado o intentad agarrarlo (pinza abierta, bajar, botón delantero).
      En las vistas debe moverse con él. Para recolocarlo:
        bash /alumno/objetos_teleop/anadir_objetos.sh --recrear
+5B.6 Interfaz con cámaras (necesita GPU NVIDIA). Cambios en el arranque:
+     - docker run: añadid  --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all \
+         -e __NV_PRIME_RENDER_OFFLOAD=1 -e __GLX_VENDOR_LIBRARY_NAME=nvidia
+       (las dos últimas, en portátiles con gráfica integrada; sin ellas todo
+       se dibuja con la CPU y la simulación va a saltos)
+     - T1 (dentro), en vez del ros2 launch:
+         bash /alumno/lanzar_sim_camaras.sh
+     - T4:  python3 /alumno/teleop_omni_kinova_p4_v2.py --ros-args \
+              -p ui:=camaras -p enable_haptics:=true -p haptic_max_force:=0.4
+     Debe salir la vista general en grande y debajo eje X, eje Y y pinza.
+     Clic en una pequeña (o TAB) la pasa a grande. A la derecha, la
+     distancia de la pinza al objeto más cercano. ON/OFF en cada pequeña
+     la apaga (deja de mandarse); en «Vídeo» se elige el tamaño de captura
+     y se ven los KB/s que llegan. Si Gazebo se cierra al
+     arrancar la v2, mirad que el contenedor tenga la GPU (nvidia-smi
+     dentro) y que T1 se lanzara con lanzar_sim_camaras.sh.
 
 >>> ANOTAR (fase 5B)
   [5Ba] 0 ms sin mirar Gazebo: ¿se llega a la esfera solo con las vistas?

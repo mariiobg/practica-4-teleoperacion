@@ -5,8 +5,11 @@ estaría en el ordenador del robot, que es el que ve la simulación. El operador
 recibe la lista por el canal de vuelta, con el mismo retardo que el resto de la
 telemetría.
 
-- Geometría y color: servicio /world/<mundo>/scene/info (gz.msgs.Scene), cada
-  PERIODO_ESCENA s en un hilo aparte (así detecta objetos nuevos o borrados).
+- Geometría y color: servicio /world/<mundo>/scene/info (gz.msgs.Scene), en un
+  hilo aparte, al arrancar y cuando pose/info trae un objeto que no se conoce.
+  Antes se pedía cada 2 s, pero la llamada bloquea todo el proceso de Python
+  mientras espera, y con las cámaras de la interfaz (escena más pesada) eso
+  congelaba la v2 1-3 s cada vez (medido el 2026-12-10).
 - Pose: topic /world/<mundo>/pose/info (gz.msgs.Pose_V), en vivo; sirve para
   el cubo móvil cuando se empuja o se agarra.
 
@@ -17,7 +20,7 @@ objetos con el mismo formato que objetos.json, más 'quat' (x, y, z, w).
 import threading
 import time
 
-PERIODO_ESCENA = 2.0
+PERIODO_ESCENA = 0.5          # cada cuánto se mira si hace falta pedir la escena
 IGNORAR = {'gen3', 'ground_plane'}
 SUFIJO = '_teleop'
 TIPO_CAJA = 0      # gz.msgs.Geometry.Type
@@ -62,6 +65,8 @@ class LectorObjetosGazebo:
         self.geometria = {}          # modelo -> objeto (sin pose)
         self.poses = {}              # modelo -> (centro, quat, t)
         self.t_escena = 0.0
+        self.pedir_escena = True     # al arrancar y cuando aparece un objeto nuevo
+        self.vistos = set()          # todos los modelos de la última escena
         self.error = ''
         self.activo = True
         if not self.nodo.subscribe(Pose_V, f'/world/{mundo}/pose/info', self._recibir_poses):
@@ -73,6 +78,8 @@ class LectorObjetosGazebo:
         t = time.monotonic()
         with self.cerrojo:
             for p in msg.pose:
+                if p.name.endswith(SUFIJO) and p.name not in self.vistos:
+                    self.pedir_escena = True
                 if p.name in self.geometria or p.name.endswith(SUFIJO):
                     o = p.orientation
                     self.poses[p.name] = ([p.position.x, p.position.y, p.position.z],
@@ -80,6 +87,9 @@ class LectorObjetosGazebo:
 
     def _bucle_escena(self):
         while self.activo:
+            if not self.pedir_escena:
+                time.sleep(PERIODO_ESCENA)
+                continue
             try:
                 ok, esc = self.nodo.request(f'/world/{self.mundo}/scene/info', Empty(), Empty,
                                             Scene, 2000)
@@ -88,6 +98,7 @@ class LectorObjetosGazebo:
                 self.error = f'scene/info: {exc}'
             if ok:
                 geo = {}
+                self.vistos = {m.name for m in esc.model}
                 for m in esc.model:
                     o = objeto_desde_modelo(m)
                     if o is not None:
@@ -97,6 +108,7 @@ class LectorObjetosGazebo:
                 with self.cerrojo:
                     self.geometria = geo
                     self.t_escena = time.monotonic()
+                self.pedir_escena = False
                 self.error = ''
             elif not self.error:
                 self.error = 'Gazebo no responde a scene/info'
