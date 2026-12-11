@@ -9,6 +9,9 @@ Diseño (petición del profesor: la interfaz anterior era demasiado técnica):
   desplegables, cerradas por defecto. Solo puede haber una abierta.
 - Con retardo, sobre las imágenes se dibuja la posición PREDICHA de la pinza
   (círculo amarillo), porque el vídeo llega tarde.
+- Fuerza de contacto como barra que se llena (0-30 N): verde por debajo de
+  5 N, ámbar hasta el límite del control de fuerza (15 N, marcado) y rojo
+  por encima.
 - Ancho de banda (propuesta del profesor): botón ON/OFF en cada cámara
   pequeña (apagada = el robot la borra de Gazebo y no manda nada), tamaño de
   captura baja/media/alta, y medida de los KB/s de vídeo que llegan frente a
@@ -28,6 +31,10 @@ except ImportError:
     cv2 = np = None
 
 import camaras_gazebo as cg
+try:
+    from control_fuerza import F_MAX as F_LIMITE   # fuerza máxima que pide el control de fuerza
+except ImportError:
+    F_LIMITE = 15.0
 
 FONDO = (20, 24, 30)
 PANEL = (34, 40, 50)
@@ -45,6 +52,8 @@ Y_PEQ, ALTO_PEQ, HUECO = 517, 165, 9
 ANCHO_PEQ = (GRANDE.w - 2 * HUECO) // 3
 LADO = pygame.Rect(904, 12, ANCHO - 904 - 12, ALTO - 24)
 DIST_MAX_BARRA = 0.30         # m: la barra de distancia está vacía a partir de aquí
+F_MAX_BARRA = 30.0            # N: la barra de fuerza se llena del todo aquí
+F_SUAVE = 5.0                 # N: por debajo, contacto suave (verde)
 
 SECCIONES = ['Posición (Omni y robot)', 'Articulaciones', 'Fuerzas y háptica',
              'Retardo y compensación']
@@ -210,6 +219,10 @@ def color_distancia(d):
     return ROJO if d < 0.01 else (AMARILLO if d < 0.05 else VERDE)
 
 
+def color_fuerza(f):
+    return VERDE if f < F_SUAVE else (AMARILLO if f < F_LIMITE else ROJO)
+
+
 def tarjeta(pant, y, alto):
     r = pygame.Rect(LADO.x, y, LADO.w, alto)
     pygame.draw.rect(pant, PANEL, r, border_radius=8)
@@ -255,8 +268,28 @@ def dibujar_lado(pant, ui, nodo, fuentes):
     else:
         texto(pant, normal, 'Sin datos del robot', x, r.y + 40, ROJO)
 
+    # Fuerza de contacto (sensor de la muñeca, tarado, en base)
+    r = tarjeta(pant, LADO.y + 226, 70)
+    texto(pant, normal, 'Fuerza de contacto', x, r.y + 8, AZUL)
+    barra = pygame.Rect(x, r.y + 42, r.w - 28, 14)
+    pygame.draw.rect(pant, PANEL_2, barra, border_radius=7)
+    fr = t['f_res'] if t is not None else None
+    if fr is None:
+        texto(pant, peq, 'Sin tarar: pulsa B sin tocar nada' if t is not None else 'Sin datos',
+              x, r.y + 40, AMARILLO)
+    else:
+        f = math.sqrt(sum(c * c for c in fr))
+        col = color_fuerza(f)
+        texto(pant, normal, f'{f:.1f} N', barra.right - 62, r.y + 8, col)
+        lleno = min(1.0, f / F_MAX_BARRA)
+        if lleno > 0.005:
+            pygame.draw.rect(pant, col, (barra.x, barra.y, max(8, int(barra.w * lleno)), barra.h),
+                             border_radius=7)
+        xm = barra.x + int(barra.w * F_LIMITE / F_MAX_BARRA)       # marca del límite
+        pygame.draw.line(pant, TEXTO, (xm, barra.y - 3), (xm, barra.bottom + 2), 2)
+
     # Pinza y háptica
-    r = tarjeta(pant, LADO.y + 226, 62)
+    r = tarjeta(pant, LADO.y + 304, 62)
     if t is not None and t.get('sujeto'):
         pinza, col = 'Sujetando objeto', VERDE
     elif nodo.pinza > 0.5:
@@ -273,7 +306,7 @@ def dibujar_lado(pant, ui, nodo, fuentes):
     texto(pant, normal, f'Háptica: {hap}', x, r.y + 34, col)
 
     # Vídeo: tamaño de captura y ancho de banda
-    r = tarjeta(pant, LADO.y + 296, 92)
+    r = tarjeta(pant, LADO.y + 374, 92)
     texto(pant, normal, 'Vídeo', x, r.y + 8, AZUL)
     ui.rect_res = {}
     bx = x + 70
@@ -306,7 +339,7 @@ def dibujar_lado(pant, ui, nodo, fuentes):
             avisos.append(('Sensor de fuerza sin tarar (B)', AMARILLO))
         if t.get('error_tf') or nodo.error_tf:
             avisos.append(('Error de TF', ROJO))
-    y = LADO.y + 396
+    y = LADO.y + 474
     if avisos:
         r = tarjeta(pant, y, 12 + 24 * len(avisos))
         for i, (a, c) in enumerate(avisos):

@@ -15,7 +15,9 @@ cambia nada de lo que ya funciona.
   robot) y tres pequeñas debajo: desde el eje X, desde el eje Y y la cámara de
   la pinza. Clic en una pequeña (o TAB) para verla en grande.
 - A la derecha, solo lo necesario: estado, retardo, **distancia de la pinza al
-  objeto más cercano** (idea del profesor), pinza, háptica y avisos.
+  objeto más cercano** (idea del profesor), **fuerza de contacto como barra**
+  (0-30 N; verde < 5 N, ámbar hasta 15 N —el F_MAX de `control_fuerza.py`,
+  marcado en la barra— y rojo por encima), pinza, háptica y avisos.
 - Posiciones, articulaciones, fuerzas y retardo en secciones desplegables,
   cerradas por defecto.
 - **Ancho de banda** (propuesta del profesor): botón ON/OFF por cámara (una
@@ -88,4 +90,3 @@ comprimir).
 ## Pendiente
 
 - Probarla con el Omni real.
-- Fuerza como barra de progreso en el panel derecho.

@@ -114,6 +114,37 @@ ui.activas = set(t.camaras_gazebo.ORDEN)
 esperar_robot(t.camaras_gazebo.ORDEN, 'media')
 comprobar(set(ui.activas_robot) == set(t.camaras_gazebo.ORDEN), 'al encenderlas se vuelven a crear')
 
+# Barra de fuerza: tarar sin contacto y bajar hasta tocar el cubo móvil (debajo).
+n.tarar()
+run(2.0)
+comprobar(n.tele is not None and n.tele['tarado'], 'sensor tarado')
+hab = True
+run(0.3)
+omni = [0.0, -0.04, 0.0]          # Z visual = y Omni: bajar
+f_max = 0.0
+fin = time.time() + 25
+while time.time() < fin:
+    run(0.2)
+    fr = n.tele['f_res'] if n.tele else None
+    f = sum(c * c for c in fr) ** 0.5 if fr is not None else 0.0
+    if f > max(3.0, f_max):                 # captura en el pico de fuerza
+        captura('v3_camaras_fuerza.png')
+        print(f'fuerza {f:.1f} N, distancia {n.dist_cercano and round(n.dist_cercano[0], 3)} m')
+    f_max = max(f_max, f)
+    if f_max > 3.0 and f < 1.0:              # ya ha tocado y se ha separado
+        break
+comprobar(f_max > 1.5, 'la barra de fuerza recibe el contacto')
+hab = False
+omni = [0.0, 0.0, 0.0]
+run(1.0)
+omni = [0.0, 0.05, 0.0]           # subir para separarse
+hab = True
+run(0.3)
+run(3.0)
+hab = False
+omni = [0.0, 0.0, 0.0]
+run(1.0)
+
 # Bajar hacia el cubo móvil con 300 ms y una sección abierta.
 n.fijar_retardo(300)
 ui.abierta = 2

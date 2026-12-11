@@ -211,7 +211,9 @@ está en marcha. Si se cierra T1, se borra el contenedor (salvo `/alumno`).
       pequeñas a mitad de tamaño y 5 fps.
     - La interfaz muestra los KB/s de vídeo que llegan y lo que serían sin
       comprimir. Medidas en la bitácora (2026-12-10, fluidez).
-  - Pendiente: fuerza como barra de progreso (cuando la interfaz esté cerrada).
+  - Fuerza de contacto como barra (0-30 N, verde < 5 N, ámbar hasta el
+    F_MAX de `control_fuerza.py` (15 N, marcado), rojo por encima). Usa la
+    fuerza del entorno tarada (`f_res`) de la telemetría; sin tarar lo dice.
 
 ## 6. Controles (v1; la v2 añade +/- por sentido y M)
 
@@ -294,7 +296,7 @@ trabaja en una rama propia. Estados: `libre` · `en curso` · `hecha` ·
 | T7 | Punto extra: operador y robot en dos ordenadores (misma red, `--net=host`, mismo `ROS_DOMAIN_ID`). Probar primero con `ros2 topic hz` entre ellos. | Dos PCs en el laboratorio | | libre |
 | T8 | Mejora: leer la posición real de los objetos de Gazebo (o generar `objects_file` desde `anadir_objetos.sh`) para que la vista y el modelo háptico de la v2 no dependan de valores fijos. Probar con `pruebas_sim/`. | Nada (sin hardware) | Mario (Claude) | hecha (en simulación) |
 | T9 | Opcional, para la memoria: variables de onda como alternativa a la háptica por modelo y comparación con retardo. | Nada (sin hardware) | Mario (Claude) | hecha (en simulación); falta probar la sensación con el Omni real (fase 5B.3) |
-| T11 | Interfaz con cámaras (petición del profesor): `interfaz_camaras.py` + `camaras_gazebo.py`. Siguiente: barra de fuerza; probarla con el Omni real. | GPU NVIDIA | Antonio (Claude) | hecha en simulación (rama `antonio/interfaz-camaras`, ver `INTERFAZ_CAMARAS.md`); falta probarla con el Omni real y la barra de fuerza |
+| T11 | Interfaz con cámaras (petición del profesor): `interfaz_camaras.py` + `camaras_gazebo.py`. Siguiente: probarla con el Omni real. | GPU NVIDIA | Antonio (Claude) | hecha en simulación (rama `antonio/interfaz-camaras`, ver `INTERFAZ_CAMARAS.md`); falta probarla con el Omni real |
 | T10 | Suavizar el ciclo límite del reflejo de contacto (la fuerza oscila entre 2 y 40 N en todos los modos): admitancia continua en vez de conmutar por umbral. | Nada (sin hardware) | | libre |
 
 ### Limitaciones conocidas
@@ -441,3 +443,6 @@ Omni real, en simulación o sin probar.
     las pequeñas a 5 fps; 4 cámaras a 640×360 ≈ 340 KB/s (sin comprimir
     ≈ 22 MB/s); solo la grande ≈ 115 / 285 / 515 KB/s a 320×180 / 640×360 /
     960×540.
+- 2026-12-11 (Claude, con Antonio): **barra de fuerza** en la interfaz con
+  cámaras. `prueba_v2_camaras` ahora tara, baja hasta tocar el cubo móvil y
+  captura la barra en el pico (16.5 N, `v3_camaras_fuerza.png`). TODO OK.
