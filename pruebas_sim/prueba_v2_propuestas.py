@@ -87,7 +87,7 @@ else:
     comprobar(False, 'la esfera se ve en la cámara grande')
 
 # ---- 2) guía de arranque y botones
-comprobar(set(ui.botones) == {'home', 'orientar', 'tarar', 'haptica', 'salir'}, 'hay 5 botones')
+comprobar(set(ui.botones) == {'tarar', 'haptica', 'salir'}, 'hay 3 botones (ninguno mueve el robot)')
 pasos = t.interfaz_camaras.pasos_guia(ui, n)
 comprobar(pasos[0][1] and not pasos[1][1], f'guía: posición inicial hecha, falta calibrar ({pasos})')
 captura('v4_guia_calibrar.png')

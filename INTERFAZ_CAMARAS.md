@@ -23,8 +23,10 @@ cambia nada de lo que ya funciona.
 - Más humana: anillo sobre cada objeto en la cámara grande y el objetivo en
   amarillo con su distancia (clic en un objeto para elegirlo); borde de la
   cámara grande verde/ámbar/rojo según la cercanía; botones clicables
-  (Posición inicial, Pinza hacia abajo, Calibrar sensor, Háptica, Parar y
-  salir; siguen sus teclas) y guía de arranque paso a paso que se esconde al
+  (Calibrar sensor, Háptica, Parar y salir; siguen sus teclas). A propósito
+  no hay botones que muevan el robot solo (posición inicial, pinza hacia
+  abajo): se pierde la realimentación de fuerza en el Omni; siguen las
+  teclas I y O y guía de arranque paso a paso que se esconde al
   terminar.
 - **Ancho de banda** (propuesta del profesor): botón ON/OFF por cámara (una
   apagada se borra de Gazebo y no manda nada), tamaño de captura

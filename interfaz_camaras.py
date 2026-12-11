@@ -478,19 +478,16 @@ def contenido_seccion(i, nodo):
 
 # ------------------------------------------------------------------ principal
 # ------------------------------------------------------------------ botones y guía
-BOTONES = [('home', 'Posición inicial', 'I'), ('orientar', 'Pinza hacia abajo', 'O'),
-           ('tarar', 'Calibrar sensor', 'B'), ('haptica', 'Háptica', 'H'),
+# Sin botones que muevan el robot solo (posición inicial, pinza hacia abajo): esos
+# siguen con sus teclas I y O de la v2, pero no se ofrecen en la interfaz.
+BOTONES = [('tarar', 'Calibrar sensor', 'B'), ('haptica', 'Háptica', 'H'),
            ('salir', 'Parar y salir', 'Esc')]
 
 
 def aplicar_acciones(ui, nodo):
     """Botones pulsados con el ratón: hacen lo mismo que su tecla."""
     for a in ui.acciones:
-        if a == 'home':
-            nodo.iniciar_home()
-        elif a == 'orientar':
-            nodo.orientar = not nodo.orientar
-        elif a == 'tarar':
+        if a == 'tarar':
             nodo.tarar()
         elif a == 'haptica':
             nodo.alternar_haptica()
@@ -514,9 +511,8 @@ def dibujar_franja(pant, ui, nodo, fuentes):
     """Botones grandes debajo de las cámaras y, debajo, la guía de arranque."""
     titulo, normal, peq, fboton = fuentes
     y = Y_PEQ + ALTO_PEQ + 12
-    ancho = (GRANDE.w - 4 * 8) // 5
-    activo = {'home': nodo.homing, 'orientar': nodo.orientar,
-              'tarar': nodo.tele is not None and bool(nodo.tele.get('tarado')),
+    ancho = (GRANDE.w - (len(BOTONES) - 1) * 8) // len(BOTONES)
+    activo = {'tarar': nodo.tele is not None and bool(nodo.tele.get('tarado')),
               'haptica': nodo.haptica_armada}
     ui.botones = {}
     for k, (accion, etiqueta, tecla) in enumerate(BOTONES):

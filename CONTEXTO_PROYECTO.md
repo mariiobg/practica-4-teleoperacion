@@ -452,3 +452,6 @@ Omni real, en simulación o sin probar.
   `pruebas_sim/prueba_v2_propuestas.py`: TODO OK. pygame con
   `SDL_FRAMEBUFFER_ACCELERATION=0` (con las variables PRIME fallaba al abrir
   la ventana). Solo en simulación.
+  Botones finales: Calibrar sensor, Háptica y Parar y salir; se quitaron
+  los de posición inicial y pinza hacia abajo (mueven el robot solo y se
+  pierde la realimentación de fuerza en el Omni).
