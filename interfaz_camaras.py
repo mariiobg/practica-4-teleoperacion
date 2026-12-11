@@ -81,6 +81,11 @@ class EstadoUI:
         self.escaladas = {}          # nombre -> (Surface original, tamaño, Surface escalada)
         self.t_grande = []           # instantes en que llegan fotos de la grande (fps)
         self.objetivo = None         # objeto elegido con clic (None = el más cercano)
+        self.botones = {}            # acción -> Rect de los botones de abajo
+        self.acciones = []           # acciones pulsadas, se aplican en dibujar()
+        self.salir = False           # botón «Parar y salir»
+        self.ha_movido = False       # para la guía de arranque
+        self.fuentes = None          # fuentes propias, un punto más grandes que las de la v2
         self.marcas = []             # (nombre, (x, y), radio) de los objetos en la cámara grande
 
     # ---- lo que se manda al robot en cada orden
@@ -131,6 +136,10 @@ class EstadoUI:
         return [n for n in cg.ORDEN if n != self.grande]
 
     def clic(self, pos):
+        for accion, r in self.botones.items():
+            if r.collidepoint(pos):
+                self.acciones.append(accion)
+                return
         for nombre, centro, radio in self.marcas:    # objeto en la cámara grande
             if math.dist(pos, centro) <= max(radio, 14):
                 self.objetivo = None if self.objetivo == nombre else nombre
@@ -221,7 +230,17 @@ def dibujar_camara(pant, ui, nodo, nombre, rect, fuentes, grande):
         d, _, obj = nodo.dist_cercano
         texto(pant, titulo, f'{nombre_bonito(obj)}: {max(0.0, d) * 100:.1f} cm',
               rect.x + 14, rect.bottom - 36, color_distancia(d))
-    pygame.draw.rect(pant, AZUL if grande else PANEL_2, rect, 2, border_radius=8)
+    if grande:                             # borde: cercanía al objetivo
+        t = nodo.tele
+        if t is not None and t.get('contacto'):
+            borde = ROJO
+        elif nodo.dist_cercano:
+            borde = color_distancia(nodo.dist_cercano[0])
+        else:
+            borde = AZUL
+        pygame.draw.rect(pant, borde, rect, 4, border_radius=8)
+    else:
+        pygame.draw.rect(pant, PANEL_2, rect, 2, border_radius=8)
 
 
 def marcar_objetos(pant, ui, nodo, rect, pose, fuente):
@@ -284,7 +303,7 @@ def dibujar_lado(pant, ui, nodo, fuentes):
     else:
         estado, col = 'PARADO', SUAVE
     texto(pant, titulo, estado, x, r.y + 10, col)
-    texto(pant, peq, 'Mantén el botón delantero del stylus para mover', x, r.y + 42, SUAVE)
+    texto(pant, peq, 'Mantén el botón del stylus para mover', x, r.y + 42, SUAVE)
     rtt = nodo.rtt * 1000
     texto(pant, peq, f'Retardo ida y vuelta: {rtt:.0f} ms' if rtt else 'Sin retardo', x, r.y + 64,
           AMARILLO if rtt else SUAVE)
@@ -305,10 +324,8 @@ def dibujar_lado(pant, ui, nodo, fuentes):
             pygame.draw.rect(pant, col, (barra.x, barra.y, int(barra.w * lleno), barra.h),
                              border_radius=7)
         if nodo.yema_pred is not None:
-            pista = ('clic en él para volver al más cercano' if ui.objetivo
-                     else 'clic en un objeto de la imagen para elegirlo')
-            texto(pant, peq, f'Suelo: {nodo.yema_pred[2] * 100:.1f} cm · {pista}', x, r.y + 98,
-                  SUAVE)
+            texto(pant, peq, f'Altura sobre el suelo: {nodo.yema_pred[2] * 100:.1f} cm', x,
+                  r.y + 96, SUAVE)
     else:
         texto(pant, normal, 'Sin datos del robot', x, r.y + 40, ROJO)
 
@@ -316,12 +333,12 @@ def dibujar_lado(pant, ui, nodo, fuentes):
     r = tarjeta(pant, LADO.y + 226, 70)
     texto(pant, normal, 'Fuerza de contacto', x, r.y + 8, AZUL)
     barra = pygame.Rect(x, r.y + 42, r.w - 28, 14)
-    pygame.draw.rect(pant, PANEL_2, barra, border_radius=7)
     fr = t['f_res'] if t is not None else None
     if fr is None:
-        texto(pant, peq, 'Sin tarar: pulsa B sin tocar nada' if t is not None else 'Sin datos',
+        texto(pant, peq, 'Calibra el sensor sin tocar nada' if t is not None else 'Sin datos',
               x, r.y + 40, AMARILLO)
     else:
+        pygame.draw.rect(pant, PANEL_2, barra, border_radius=7)
         f = math.sqrt(sum(c * c for c in fr))
         col = color_fuerza(f)
         texto(pant, normal, f'{f:.1f} N', barra.right - 62, r.y + 8, col)
@@ -346,7 +363,7 @@ def dibujar_lado(pant, ui, nodo, fuentes):
     elif nodo.haptica_armada:
         hap, col = 'activa', VERDE
     else:
-        hap, col = 'apagada (H)', SUAVE
+        hap, col = 'apagada', SUAVE
     texto(pant, normal, f'Háptica: {hap}', x, r.y + 34, col)
 
     # Vídeo: tamaño de captura y ancho de banda
@@ -372,15 +389,17 @@ def dibujar_lado(pant, ui, nodo, fuentes):
 
     # Avisos (solo si hay)
     avisos = []
+    if nodo.omni is None or time.monotonic() - nodo.t_omni > 0.5:
+        avisos.append(('No llegan datos del Omni (¿está conectado?)', ROJO))
     if t is None:
         avisos.append(('Sin conexión con el robot', ROJO))
     else:
         if t.get('bloqueo') or t.get('contacto'):
             avisos.append(('Contacto con un objeto', ROJO))
         if t.get('aviso_tope'):
-            avisos.append(('Brazo cerca de un tope: movimiento limitado', AMARILLO))
+            avisos.append(('Brazo cerca de un tope', AMARILLO))
         if not t.get('tarado'):
-            avisos.append(('Sensor de fuerza sin tarar (B)', AMARILLO))
+            avisos.append(('Sensor de fuerza sin calibrar', AMARILLO))
         if t.get('error_tf') or nodo.error_tf:
             avisos.append(('Error de TF', ROJO))
     y = LADO.y + 474
@@ -438,7 +457,7 @@ def contenido_seccion(i, nodo):
         fr = t['f_res'] if t is not None else None
         n = math.sqrt(sum(c * c for c in fr)) if fr is not None else None
         return [('Fuerza del entorno (base):', AZUL),
-                (fmt(fr, 1, ' N') if fr is not None else 'sin tarar (B)', TEXTO),
+                (fmt(fr, 1, ' N') if fr is not None else 'sin calibrar', TEXTO),
                 (f'Módulo: {n:.1f} N' if n is not None else '', TEXTO),
                 ('Fuerza en la muñeca (sensor):', AZUL),
                 (fmt(t['f_raw'] if t else None, 1, ' N'), TEXTO),
@@ -454,21 +473,112 @@ def contenido_seccion(i, nodo):
 
 
 # ------------------------------------------------------------------ principal
+# ------------------------------------------------------------------ botones y guía
+BOTONES = [('home', 'Posición inicial', 'I'), ('orientar', 'Pinza hacia abajo', 'O'),
+           ('tarar', 'Calibrar sensor', 'B'), ('haptica', 'Háptica', 'H'),
+           ('salir', 'Parar y salir', 'Esc')]
+
+
+def aplicar_acciones(ui, nodo):
+    """Botones pulsados con el ratón: hacen lo mismo que su tecla."""
+    for a in ui.acciones:
+        if a == 'home':
+            nodo.iniciar_home()
+        elif a == 'orientar':
+            nodo.orientar = not nodo.orientar
+        elif a == 'tarar':
+            nodo.tarar()
+        elif a == 'haptica':
+            nodo.alternar_haptica()
+        elif a == 'salir':
+            ui.salir = True
+    ui.acciones = []
+
+
+def pasos_guia(ui, nodo):
+    """[(texto, hecho)] de la guía de arranque."""
+    t = nodo.tele
+    pasos = [('Posición inicial', t is not None and not nodo.homing),
+             ('Calibrar sensor (sin tocar nada)', t is not None and bool(t.get('tarado')))]
+    if nodo.pub_haptic is not None:
+        pasos.append(('Activar háptica', nodo.haptica_armada))
+    pasos.append(('Mantén el botón del stylus para mover', ui.ha_movido))
+    return pasos
+
+
+def dibujar_franja(pant, ui, nodo, fuentes):
+    """Botones grandes debajo de las cámaras y, debajo, la guía de arranque."""
+    titulo, normal, peq, fboton = fuentes
+    y = Y_PEQ + ALTO_PEQ + 12
+    ancho = (GRANDE.w - 4 * 8) // 5
+    activo = {'home': nodo.homing, 'orientar': nodo.orientar,
+              'tarar': nodo.tele is not None and bool(nodo.tele.get('tarado')),
+              'haptica': nodo.haptica_armada}
+    ui.botones = {}
+    for k, (accion, etiqueta, tecla) in enumerate(BOTONES):
+        r = pygame.Rect(GRANDE.x + k * (ancho + 8), y, ancho, 40)
+        ui.botones[accion] = r
+        deshabilitado = accion == 'haptica' and nodo.pub_haptic is None
+        if accion == 'salir':
+            fondo, color = (90, 40, 46), TEXTO
+        elif activo.get(accion):
+            fondo, color = AZUL, FONDO
+        else:
+            fondo, color = PANEL, SUAVE if deshabilitado else TEXTO
+        pygame.draw.rect(pant, fondo, r, border_radius=8)
+        etq = fboton.render(etiqueta, True, color)
+        pant.blit(etq, etq.get_rect(midleft=(r.x + 12, r.centery)))
+        tk = peq.render(tecla, True, FONDO if activo.get(accion) else SUAVE)
+        if 12 + etq.get_width() + 10 + tk.get_width() + 10 <= r.w:   # tecla solo si cabe
+            pant.blit(tk, tk.get_rect(midright=(r.right - 10, r.centery)))
+    # Guía de arranque (se esconde cuando está todo hecho)
+    y += 54
+    pasos = pasos_guia(ui, nodo)
+    if all(h for _, h in pasos):
+        texto(pant, peq, 'Clic en una cámara pequeña para verla en grande  ·  clic en un objeto '
+              'de la imagen para fijarlo como objetivo', GRANDE.x, y + 4, SUAVE)
+        return
+    x = GRANDE.x
+    etq = normal.render('Para empezar:', True, AZUL)
+    pant.blit(etq, (x, y))
+    x += etq.get_width() + 12
+    actual = next(i for i, (_, h) in enumerate(pasos) if not h)
+    for i, (paso, hecho) in enumerate(pasos):
+        if hecho:
+            msg, col, f = '✓ ' + paso, VERDE, peq
+        elif i == actual:
+            msg, col, f = '→ ' + paso, AMARILLO, normal
+        else:
+            msg, col, f = '○ ' + paso, SUAVE, peq
+        etq = f.render(msg, True, col)
+        pant.blit(etq, (x, y + (0 if f is normal else 2)))
+        x += etq.get_width() + 8
+        if i < len(pasos) - 1:
+            sep = peq.render('›', True, SUAVE)
+            pant.blit(sep, (x, y + 2))
+            x += sep.get_width() + 8
+
+
 def dibujar(pant, nodo, fuentes, ui):
+    if ui.fuentes is None:                 # letra un punto más grande que la v2 clásica
+        ui.fuentes = (pygame.font.SysFont('dejavusans', 22, bold=True),
+                      pygame.font.SysFont('dejavusans', 18),
+                      pygame.font.SysFont('dejavusans', 15),
+                      pygame.font.SysFont('dejavusans', 16))
+    fuentes = ui.fuentes
+    aplicar_acciones(ui, nodo)
+    ui.ha_movido = ui.ha_movido or nodo.mando_habilitado
     canal = nodo.canal_video
     canal.retardo_ms = nodo.canal_vuelta.retardo_ms     # mismo retardo que la telemetría
     ui.recibir_video(canal.recibir(time.monotonic()))
     pant.fill(FONDO)
-    dibujar_camara(pant, ui, nodo, ui.grande, GRANDE, fuentes, True)
+    dibujar_camara(pant, ui, nodo, ui.grande, GRANDE, fuentes[:3], True)
     ui.rect_peq = {}
     ui.rect_onoff = {}
     for k, nombre in enumerate(ui.pequenas()):
         r = pygame.Rect(GRANDE.x + k * (ANCHO_PEQ + HUECO), Y_PEQ, ANCHO_PEQ, ALTO_PEQ)
         ui.rect_peq[nombre] = r
-        dibujar_camara(pant, ui, nodo, nombre, r, fuentes, False)
-    dibujar_lado(pant, ui, nodo, fuentes)
-    y = Y_PEQ + ALTO_PEQ + 14
-    texto(pant, fuentes[2], 'Clic en una cámara pequeña (o TAB) para verla en grande  ·  I posición inicial'
-          '  ·  O pinza hacia abajo  ·  B tarar  ·  H háptica  ·  ESC parar y salir', GRANDE.x, y, SUAVE)
-    texto(pant, fuentes[2], nodo.ultimo_estado[:120], GRANDE.x, y + 24, TEXTO)
+        dibujar_camara(pant, ui, nodo, nombre, r, fuentes[:3], False)
+    dibujar_lado(pant, ui, nodo, fuentes[:3])
+    dibujar_franja(pant, ui, nodo, fuentes)
     pygame.display.flip()

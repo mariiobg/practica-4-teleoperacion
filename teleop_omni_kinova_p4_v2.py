@@ -1340,6 +1340,7 @@ def ejecutar():
                 siguiente = ahora + 1.0 / TASA_ORDEN
             if ui is not None:
                 interfaz_camaras.dibujar(pant, nodo, fuentes, ui)
+                activo = activo and not ui.salir        # botón «Parar y salir»
             else:
                 dibujar(pant, nodo, fuentes, vistas)
             reloj.tick(60)

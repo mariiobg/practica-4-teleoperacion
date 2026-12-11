@@ -2,8 +2,8 @@
 
 1) Objetivo en la imagen: anillos sobre los objetos en la cámara grande y
    elección del objetivo con un clic.
-2) Cámara automática (tecla A): al acercarse al objetivo la grande pasa a la
-   de la pinza y vuelve al alejarse.
+2) Botones clicables y guía de arranque.
+3) Borde de la cámara grande con el color de la cercanía al objetivo.
 
 Uso: bash pruebas_sim/ejecutar_camaras.sh pruebas_sim/prueba_v2_propuestas.py teleop_omni_kinova_p4_v2.py
 """
@@ -60,7 +60,12 @@ def captura(nombre):
 
 
 print('Posición inicial (~25 s)...')
-run(35)
+run(5)
+fin = time.time() + 60
+while time.time() < fin and (n.homing or n.tele is None):
+    run(0.5)
+run(3)
+print(f'posición inicial: {"hecha" if not n.homing else "SIN TERMINAR"}')
 
 # ---- 1) objetivo en la imagen
 print('marcas:', [(m[0], [round(v) for v in m[1]], round(m[2])) for m in ui.marcas])
@@ -81,35 +86,40 @@ if esfera:
 else:
     comprobar(False, 'la esfera se ve en la cámara grande')
 
-# ---- 2) cámara automática
-if hasattr(ui, 'auto'):
-    ui.auto = True
-    n.tarar()
-    run(2.0)
-    hab = True
-    run(0.3)
-    omni = [0.0, -0.04, 0.0]          # bajar hacia el cubo móvil
-    fin = time.time() + 25
-    while time.time() < fin and ui.grande != 'pinza':
-        run(0.2)
-    comprobar(ui.grande == 'pinza', f'al acercarse pasa a la cámara de la pinza '
-              f'(a {n.dist_cercano[0] * 100:.1f} cm)')
-    run(1.0)
-    hab = False
-    omni = [0.0, 0.0, 0.0]
-    run(0.5)
-    captura('v4_auto_pinza.png')
-    omni = [0.0, 0.05, 0.0]           # subir
-    hab = True
-    run(0.3)
-    fin = time.time() + 15
-    while time.time() < fin and ui.grande == 'pinza':
-        run(0.2)
-    comprobar(ui.grande == 'principal', f'al alejarse vuelve a la anterior '
-              f'(a {n.dist_cercano[0] * 100:.1f} cm)')
-    hab = False
-    omni = [0.0, 0.0, 0.0]
-    run(0.5)
+# ---- 2) guía de arranque y botones
+comprobar(set(ui.botones) == {'home', 'orientar', 'tarar', 'haptica', 'salir'}, 'hay 5 botones')
+pasos = t.interfaz_camaras.pasos_guia(ui, n)
+comprobar(pasos[0][1] and not pasos[1][1], f'guía: posición inicial hecha, falta calibrar ({pasos})')
+captura('v4_guia_calibrar.png')
+ui.clic(ui.botones['tarar'].center)            # botón «Calibrar sensor» con el ratón
+run(2.0)
+comprobar(n.tele['tarado'], 'el botón Calibrar sensor tara')
+hab = True
+run(0.5)
+comprobar(ui.ha_movido, 'la guía nota que ya se ha movido')
+comprobar(all(h for _, h in t.interfaz_camaras.pasos_guia(ui, n)), 'guía completada (se esconde)')
+
+# ---- 3) borde de la cámara grande según la distancia
+omni = [0.0, -0.04, 0.0]          # bajar hacia el cubo móvil
+fin = time.time() + 25
+while time.time() < fin and not (n.dist_cercano and n.dist_cercano[0] < 0.04):
+    run(0.2)
+hab = False
+omni = [0.0, 0.0, 0.0]
+run(0.5)
+d = n.dist_cercano[0]
+comprobar(d < 0.05, f'cerca del objetivo ({d * 100:.1f} cm): borde ámbar')
+captura('v4_cerca_borde.png')
+omni = [0.0, 0.05, 0.0]
+hab = True
+run(0.3)
+run(3.0)
+hab = False
+omni = [0.0, 0.0, 0.0]
+run(0.5)
+ui.clic(ui.botones['salir'].center)
+run(0.2)
+comprobar(ui.salir, 'el botón Parar y salir pide salir')
 
 n.detener()
 print('RESULTADO:', 'TODO OK' if not fallos else f'FALLOS: {fallos}')
