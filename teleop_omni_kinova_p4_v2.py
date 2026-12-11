@@ -939,8 +939,11 @@ class TeleopP4V2(Node):
                 mejor = (d, nrm, obj['nombre'])
         self.dist_objeto = mejor
         # Para la interfaz con cámaras: lo mismo, pero sin contar el suelo.
+        # Con la interfaz de cámaras se puede elegir el objetivo con un clic.
+        objetivo = self.estado_ui.objetivo if self.estado_ui is not None else None
+        candidatos = [o for o in self.objetos if o['nombre'] == objetivo] or self.objetos
         self.dist_cercano = min(((*distancia_objeto(self.yema_pred, o), o['nombre'])
-                                 for o in self.objetos), key=lambda x: x[0], default=None)
+                                 for o in candidatos), key=lambda x: x[0], default=None)
 
     def modo_efectivo(self):
         modo = MODOS_HAPTICA[self.modo_haptica]

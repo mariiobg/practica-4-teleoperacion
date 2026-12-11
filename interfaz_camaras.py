@@ -12,6 +12,8 @@ Diseño (petición del profesor: la interfaz anterior era demasiado técnica):
 - Fuerza de contacto como barra que se llena (0-30 N): verde por debajo de
   5 N, ámbar hasta el límite del control de fuerza (15 N, marcado) y rojo
   por encima.
+- En la cámara grande, un anillo sobre cada objeto; el objetivo (el más
+  cercano, o el elegido con un clic en la imagen) en amarillo con su distancia.
 - Ancho de banda (propuesta del profesor): botón ON/OFF en cada cámara
   pequeña (apagada = el robot la borra de Gazebo y no manda nada), tamaño de
   captura baja/media/alta, y medida de los KB/s de vídeo que llegan frente a
@@ -78,6 +80,8 @@ class EstadoUI:
         self.historial = []          # (t, bytes jpeg, bytes crudos)
         self.escaladas = {}          # nombre -> (Surface original, tamaño, Surface escalada)
         self.t_grande = []           # instantes en que llegan fotos de la grande (fps)
+        self.objetivo = None         # objeto elegido con clic (None = el más cercano)
+        self.marcas = []             # (nombre, (x, y), radio) de los objetos en la cámara grande
 
     # ---- lo que se manda al robot en cada orden
     def config(self):
@@ -127,6 +131,10 @@ class EstadoUI:
         return [n for n in cg.ORDEN if n != self.grande]
 
     def clic(self, pos):
+        for nombre, centro, radio in self.marcas:    # objeto en la cámara grande
+            if math.dist(pos, centro) <= max(radio, 14):
+                self.objetivo = None if self.objetivo == nombre else nombre
+                return
         for nombre, r in self.rect_onoff.items():
             if r.collidepoint(pos):
                 self.activas ^= {nombre}
@@ -193,6 +201,8 @@ def dibujar_camara(pant, ui, nodo, nombre, rect, fuentes, grande):
                 x, y = rect.x + uv[0] * rect.w, rect.y + uv[1] * rect.h
                 if rect.collidepoint(x, y):
                     pygame.draw.circle(pant, AMARILLO, (int(x), int(y)), 12 if grande else 7, 2)
+        if grande and pose is not None:
+            marcar_objetos(pant, ui, nodo, rect, pose, peq)
         if time.monotonic() - t_foto > 1.5 + nodo.rtt:
             texto(pant, peq, 'imagen congelada', rect.right - 140, rect.bottom - 24, ROJO)
     if not grande:                         # botón ON/OFF
@@ -212,6 +222,37 @@ def dibujar_camara(pant, ui, nodo, nombre, rect, fuentes, grande):
         texto(pant, titulo, f'{nombre_bonito(obj)}: {max(0.0, d) * 100:.1f} cm',
               rect.x + 14, rect.bottom - 36, color_distancia(d))
     pygame.draw.rect(pant, AZUL if grande else PANEL_2, rect, 2, border_radius=8)
+
+
+def marcar_objetos(pant, ui, nodo, rect, pose, fuente):
+    """Anillo sobre cada objeto en la cámara grande (amarillo y con la distancia en
+    el objetivo); guarda dónde está cada uno para poder elegirlo con un clic."""
+    pos, quat, fov = pose
+    arriba = cg.rotar((0.0, 0.0, 1.0), quat)
+    ui.marcas = []
+    objetivo = nodo.dist_cercano[2] if nodo.dist_cercano else None
+    for obj in nodo.objetos:
+        c = obj['centro']
+        r3 = obj['radio'] if obj['tipo'] == 'esfera' else 0.6 * max(obj['tam'])
+        uv = cg.proyectar(c, pos, quat, fov)
+        uv2 = cg.proyectar([c[i] + r3 * arriba[i] for i in range(3)], pos, quat, fov)
+        if uv is None or uv2 is None:
+            continue
+        x, y = rect.x + uv[0] * rect.w, rect.y + uv[1] * rect.h
+        radio = max(10, math.hypot((uv2[0] - uv[0]) * rect.w, (uv2[1] - uv[1]) * rect.h) * 1.3)
+        if not rect.collidepoint(x, y):
+            continue
+        ui.marcas.append((obj['nombre'], (x, y), radio))
+        if obj['nombre'] == objetivo:
+            d = nodo.dist_cercano[0]
+            pygame.draw.circle(pant, AMARILLO, (int(x), int(y)), int(radio), 3)
+            etq = fuente.render(f'{nombre_bonito(obj["nombre"])} · {max(0.0, d) * 100:.1f} cm',
+                                True, TEXTO)
+            caja = etq.get_rect(midbottom=(int(x), int(y - radio - 4))).inflate(10, 4)
+            pygame.draw.rect(pant, (0, 0, 0), caja, border_radius=6)
+            pant.blit(etq, etq.get_rect(center=caja.center))
+        else:
+            pygame.draw.circle(pant, (255, 255, 255), (int(x), int(y)), int(radio), 1)
 
 
 # ------------------------------------------------------------------ panel lateral
@@ -250,7 +291,8 @@ def dibujar_lado(pant, ui, nodo, fuentes):
 
     # Distancia
     r = tarjeta(pant, LADO.y + 100, 118)
-    texto(pant, normal, 'Distancia pinza → objeto', x, r.y + 10, AZUL)
+    texto(pant, normal, 'Distancia pinza → ' + ('objetivo' if ui.objetivo else 'objeto'),
+          x, r.y + 10, AZUL)
     if nodo.dist_cercano:
         d, _, obj = nodo.dist_cercano
         col = color_distancia(d)
@@ -263,8 +305,10 @@ def dibujar_lado(pant, ui, nodo, fuentes):
             pygame.draw.rect(pant, col, (barra.x, barra.y, int(barra.w * lleno), barra.h),
                              border_radius=7)
         if nodo.yema_pred is not None:
-            texto(pant, peq, f'Altura sobre el suelo: {nodo.yema_pred[2] * 100:.1f} cm', x,
-                  r.y + 98, SUAVE)
+            pista = ('clic en él para volver al más cercano' if ui.objetivo
+                     else 'clic en un objeto de la imagen para elegirlo')
+            texto(pant, peq, f'Suelo: {nodo.yema_pred[2] * 100:.1f} cm · {pista}', x, r.y + 98,
+                  SUAVE)
     else:
         texto(pant, normal, 'Sin datos del robot', x, r.y + 40, ROJO)
 
