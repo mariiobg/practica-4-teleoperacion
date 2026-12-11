@@ -446,3 +446,9 @@ Omni real, en simulación o sin probar.
 - 2026-12-11 (Claude, con Antonio): **barra de fuerza** en la interfaz con
   cámaras. `prueba_v2_camaras` ahora tara, baja hasta tocar el cubo móvil y
   captura la barra en el pico (16.5 N, `v3_camaras_fuerza.png`). TODO OK.
+- 2026-12-11 (Claude, con Antonio): **interfaz con cámaras más humana**:
+  objetivo marcado en la cámara grande (clic para elegirlo), borde según la
+  cercanía, botones clicables, guía de arranque y letra más grande. Nueva
+  `pruebas_sim/prueba_v2_propuestas.py`: TODO OK. pygame con
+  `SDL_FRAMEBUFFER_ACCELERATION=0` (con las variables PRIME fallaba al abrir
+  la ventana). Solo en simulación.

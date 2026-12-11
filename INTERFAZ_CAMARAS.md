@@ -20,6 +20,12 @@ cambia nada de lo que ya funciona.
   marcado en la barra— y rojo por encima), pinza, háptica y avisos.
 - Posiciones, articulaciones, fuerzas y retardo en secciones desplegables,
   cerradas por defecto.
+- Más humana: anillo sobre cada objeto en la cámara grande y el objetivo en
+  amarillo con su distancia (clic en un objeto para elegirlo); borde de la
+  cámara grande verde/ámbar/rojo según la cercanía; botones clicables
+  (Posición inicial, Pinza hacia abajo, Calibrar sensor, Háptica, Parar y
+  salir; siguen sus teclas) y guía de arranque paso a paso que se esconde al
+  terminar.
 - **Ancho de banda** (propuesta del profesor): botón ON/OFF por cámara (una
   apagada se borra de Gazebo y no manda nada), tamaño de captura
   320×180 / 640×360 / 960×540, vídeo en JPEG y solo fotogramas nuevos. La
@@ -77,13 +83,18 @@ python3 /alumno/teleop_omni_kinova_p4_v2.py --ros-args -p ui:=camaras \
 - Sin `lanzar_sim_camaras.sh`, Gazebo se cae al crear la primera cámara
   ("Scene already exists").
 
+- Si pygame falla con «BadValue ... X_GLXCreateContext», es por las
+  variables PRIME; `interfaz_camaras.py` ya pone
+  `SDL_FRAMEBUFFER_ACCELERATION=0` para evitarlo.
+
 ## Prueba sin Omni
 
 ```bash
 bash pruebas_sim/ejecutar_camaras.sh pruebas_sim/prueba_v2_camaras.py teleop_omni_kinova_p4_v2.py
 ```
 
-Resultado esperado: «RESULTADO: TODO OK», la grande a ~30 fps y las medidas de
+Y la de las mejoras de la interfaz (objetivo, botones, guía, borde):
+`pruebas_sim/prueba_v2_propuestas.py`, igual. Resultado esperado en las dos: «RESULTADO: TODO OK», la grande a ~30 fps y las medidas de
 ancho de banda (4 cámaras a 640×360 ≈ 340 KB/s frente a ≈ 22 MB/s sin
 comprimir).
 

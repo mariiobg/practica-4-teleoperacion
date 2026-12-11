@@ -24,6 +24,10 @@ Solo dibuja: lee el estado del nodo (TeleopP4V2) y la telemetría retardada.
 import math
 import time
 
+import os
+# pygame no necesita OpenGL; con las variables PRIME de la NVIDIA a veces falla al crear
+# la ventana («BadValue ... X_GLXCreateContext»). Así dibuja sin aceleración GL.
+os.environ.setdefault('SDL_FRAMEBUFFER_ACCELERATION', '0')
 import pygame
 
 try:
