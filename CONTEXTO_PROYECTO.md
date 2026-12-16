@@ -79,6 +79,7 @@ está en marcha. Si se cierra T1, se borra el contenedor (salvo `/alumno`).
 | `camaras_gazebo.py` | Lado remoto de la interfaz con cámaras: crea 4 cámaras invisibles en Gazebo (vista general, eje X, eje Y y pinza), recibe las imágenes y mueve la de la pinza con `set_pose` siguiendo `end_effector_link`. |
 | `interfaz_camaras.py` | Interfaz del operador con cámaras (v2 con `-p ui:=camaras`). |
 | `lanzar_sim_camaras.sh` | Lanza Gazebo como T1 pero preparado para las cámaras (mundo sin el `Sensors` duplicado). `--sin-ventana` para pruebas. |
+| `lanzar_practica4.sh` | Panel en una sola terminal del host: comprueba el equipo y lanza Gazebo (sin ventana), objetos, Omni y la v2 con cámaras. Solo ejecuta los programas del repo. |
 | `docs/memoria/` | Memoria técnica en LaTeX (`Practica4.tex`, estilo de la P3). Compilar con `latexmk -pdf Practica4.tex`. |
 | `teleop_omni_kinova_p4_haptica.orig.py` | Script original que se recibió, antes de los arreglos. No se versiona (está en `.gitignore`); solo como referencia local. |
 
@@ -455,3 +456,11 @@ Omni real, en simulación o sin probar.
   Botones finales: Calibrar sensor, Háptica y Parar y salir; se quitaron
   los de posición inicial y pinza hacia abajo (mueven el robot solo y se
   pierde la realimentación de fuerza en el Omni).
+- 2026-12-16 (Claude, con Mario): `antonio/interfaz-camaras` unida a `main`
+  (avance directo, sin cambios de código). `prueba_v2_camaras` y
+  `prueba_v2_propuestas`: TODO OK; `prueba_v2_haptica` pasa. Nuevo
+  `lanzar_practica4.sh`, probado en `kinova-phantom_container` con Gazebo, los
+  objetos y la v2 con cámaras (28 fps); la parte del Omni, SIN probar (no estaba
+  conectado). La interfaz con cámaras sigue sin probarse con el Omni real.
+  No existe en ninguna rama una esfera de seguridad alrededor de la pinza con
+  parada y rearme.
