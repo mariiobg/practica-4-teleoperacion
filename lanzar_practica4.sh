@@ -18,6 +18,11 @@ SRC='source /opt/ros/jazzy/setup.bash; source /teleoperacion/phantom/install/set
 # Solo para Gazebo: que las cámaras se dibujen con la NVIDIA.
 GPU=(-e NVIDIA_DRIVER_CAPABILITIES=all -e __NV_PRIME_RENDER_OFFLOAD=1 -e __GLX_VENDOR_LIBRARY_NAME=nvidia)
 
+# Solo para la interfaz: dibujar por OpenGL. Por defecto SDL usa memoria compartida
+# (MIT-SHM) y la del contenedor no es la del escritorio: si el número de segmento
+# coincide con el de otro programa, la ventana sale negra o con restos de iconos.
+DIBUJO=(-e SDL_FRAMEBUFFER_ACCELERATION=opengl)
+
 # Configuración del panel (parámetros que ya admite la v2)
 UI=camaras; RETARDO=0; MODO=AUTO; FUERZA=0.5
 VENTANA=no; SOLO_PANEL=no; AVISO=""
@@ -131,7 +136,7 @@ interfaz() {
   if [ $UI = camaras ] && ! vivo gazebo; then
     mal "la interfaz con cámaras necesita el Gazebo de este panel (g)"; return 1
   fi
-  arrancar interfaz "python3 -u $D/teleop_omni_kinova_p4_v2.py --ros-args -p ui:=$UI -p enable_haptics:=true -p haptic_max_force:=$FUERZA -p delay_ms:=$RETARDO -p haptic_mode:=$MODO"
+  arrancar interfaz "python3 -u $D/teleop_omni_kinova_p4_v2.py --ros-args -p ui:=$UI -p enable_haptics:=true -p haptic_max_force:=$FUERZA -p delay_ms:=$RETARDO -p haptic_mode:=$MODO" "${DIBUJO[@]}"
   sleep 4
   if vivo interfaz; then
     ok "abierta. El robot va solo a la posición inicial (~25 s)"
