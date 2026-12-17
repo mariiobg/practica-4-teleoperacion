@@ -1,4 +1,8 @@
-% Resultados de pruebas_sim/prueba_v2_ondas.py (2026-12-03), CSV en pruebas_sim/resultados/.
+% Resultados de pruebas_sim/prueba_v2_ondas.py, CSV en pruebas_sim/resultados/.
+Esta comparativa se hizo con la \textbf{versión inicial}, antes del control híbrido del contacto y de los ajustes de
+la háptica: usa el reflejo por umbral, $G_f = 0{,}015$ y la esfera de 7,5~cm de radio. Sirve para comparar los modos entre sí, pero
+sus valores no son los de la versión final.
+
 Para comparar los modos hápticos \emph{en lazo cerrado} sin el Omni, la prueba
 \texttt{prueba\_v2\_ondas.py} sustituye al operador por un \textbf{operador virtual}. El stylus es una masa
 ($m = 0{,}08$~kg) sujeta por la mano, modelada como un muelle y un amortiguador ($K_h = 60$~N/m,
@@ -70,6 +74,6 @@ fuerza negativa en contacto (curva \texttt{ondas\_300ms}).}
 \end{figure}
 
 \paragraph{\textcolor{uablue}{Limitación común.}} En los cinco casos la fuerza de contacto del robot
-oscila entre unos 2 y 40~N. Es un ciclo límite del reflejo de contacto: bloquear la velocidad, ceder con
-la admitancia y volver a tocar. No depende del modo háptico. Suavizarlo (por ejemplo, con una admitancia
-continua en lugar de la conmutación por umbral) es trabajo futuro.
+oscila entre unos 2 y 40~N. Es un ciclo límite del reflejo por umbral: bloquear la velocidad, ceder y
+volver a tocar. No depende del modo háptico, y fue el motivo para sustituirlo por el control híbrido de la
+sección~\ref{sec:contacto}.

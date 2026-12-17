@@ -82,8 +82,8 @@ Según el enunciado, los objetivos son:
 con el Omni real: control, háptica con el sensor de la muñeca y una interfaz pensada para usarse mirando
 también Gazebo (opción~1). La \textbf{versión~2} (\texttt{teleop\_omni\_kinova\_p4\_v2.py}) implementa la
 \textbf{opción~2}: separa el programa en un \emph{lado operador} y un \emph{lado remoto} unidos por un canal
-con retardo, jitter y pérdidas simulados, compensa el retardo y dibuja el robot y el entorno en dos
-vistas 2D para poder operar sin ver Gazebo. Las razones de cada decisión se explican en las
+con retardo, jitter y pérdidas simulados, compensa el retardo y ofrece dos interfaces para operar sin la
+ventana de Gazebo: una \textbf{con cuatro cámaras}, que es la principal, y otra con dos vistas 2D dibujadas. Las razones de cada decisión se explican en las
 secciones siguientes.
 
 % ==========================================================================
@@ -100,21 +100,21 @@ secciones siguientes.
   flecha/.style={-{Latex[length=2mm]},thick,uagray},
   lbl/.style={font=\scriptsize,text=uagray,align=center}]
   \node[caja] (omni) {PHANTOM Omni\\\texttt{sensable\_phantom}};
-  \node[caja,right=2.6cm of omni,minimum width=3.4cm] (op) {\textbf{Lado operador}\\orden $\dot{\vect x}_m$,
+  \node[caja,right=3.4cm of omni,minimum width=3.4cm] (op) {\textbf{Lado operador}\\orden $\dot{\vect x}_m$,
         predicción,\\háptica, interfaz};
   \node[canal,right=0.9cm of op,yshift=0.65cm] (ida) {canal IDA\\retardo $T_1$};
   \node[canal,right=0.9cm of op,yshift=-0.65cm] (vuelta) {canal VUELTA\\retardo $T_2$};
-  \node[caja,right=0.9cm of ida,yshift=-0.65cm,minimum width=3.2cm] (rem) {\textbf{Lado remoto}\\reflejos de contacto,\\
+  \node[caja,right=0.9cm of ida,yshift=-0.65cm,minimum width=3.2cm] (rem) {\textbf{Lado remoto}\\control del contacto,\\
         orientación, pos. inicial};
   \node[caja,below=1.9cm of rem] (gz) {Gazebo\\\texttt{gen3\_ft\_sim}};
-  \draw[flecha] ($(omni.east)+(0,0.25)$) -- node[lbl,above]{\texttt{/arm/measured\_cp}\\\texttt{/arm/front}} ($(op.west)+(0,0.25)$);
+  \draw[flecha] ($(omni.east)+(0,0.25)$) -- node[lbl,above]{\texttt{/arm/measured\_cp}\\\texttt{/arm/front}, \texttt{/arm/back}} ($(op.west)+(0,0.25)$);
   \draw[flecha] ($(op.west)+(0,-0.25)$) -- node[lbl,below]{\texttt{/arm/servo\_cf}} ($(omni.east)+(0,-0.25)$);
   \draw[flecha] (op.east |- ida) -- (ida);
   \draw[flecha] (ida) -- (rem.west |- ida);
   \draw[flecha] (rem.west |- vuelta) -- (vuelta);
   \draw[flecha] (vuelta) -- (op.east |- vuelta);
   \draw[flecha] ($(rem.south)+(-0.5,0)$) -- node[lbl,left,pos=0.6]{\texttt{/tool\_twist\_vel}\\\texttt{/gripper\_cmd}} ($(gz.north)+(-0.5,0)$);
-  \draw[flecha] ($(gz.north)+(0.5,0)$) -- node[lbl,right,pos=0.4]{\texttt{/wrist\_ft}, TF,\\\texttt{/joint\_states},\\objetos (gz)} ($(rem.south)+(0.5,0)$);
+  \draw[flecha] ($(gz.north)+(0.5,0)$) -- node[lbl,right,pos=0.4]{\texttt{/wrist\_ft}, TF,\\\texttt{/joint\_states},\\objetos y cámaras (gz)} ($(rem.south)+(0.5,0)$);
   \begin{scope}[on background layer]
     \node[draw=uagray,dashed,rounded corners,fit=(op)(ida)(vuelta)(rem),inner sep=6pt,
           label={[lbl]above:nodo \texttt{teleop\_omni\_kinova\_p4\_v2}}] {};
@@ -138,9 +138,9 @@ suposiciones iniciales eran incorrectas. Los hechos comprobados, en simulación 
         $F_z \approx 7{,}14$~N, que es el peso de la pinza. Restando esa tara y rotando a
         \texttt{base\_link}, el residuo es la fuerza que el entorno hace sobre la pinza: al tocar un
         objeto desde arriba sale $F_z > 0$.
-  \item Omni: posición en \texttt{/arm/measured\_cp} (en metros, comprobado en el laboratorio), botones
-        en \texttt{/arm/front} (\texttt{buttons[0]} el trasero y \texttt{buttons[1]} el delantero) y
-        fuerza en \texttt{/arm/servo\_cf}.
+  \item Omni: posición en \texttt{/arm/measured\_cp} (en metros, comprobado en el laboratorio) y fuerza en
+        \texttt{/arm/servo\_cf}. Cada botón tiene su propio \emph{topic}: el delantero en
+        \texttt{/arm/front} y el trasero en \texttt{/arm/back}.
   \item Gazebo arranca con el brazo vertical y la pinza \emph{hacia arriba}, justo a 180° de la
         orientación de trabajo (pinza hacia abajo, recomendada por el profesor).
 \end{itemize}
@@ -152,7 +152,7 @@ suposiciones iniciales eran incorrectas. Los hechos comprobados, en simulación 
 El espacio de trabajo del Omni (unos 16$\times$12$\times$7~cm) es mucho menor que el del Kinova (cerca de
 1~m de alcance). Un control posición--posición obligaría a escalar mucho los movimientos y haría perder
 precisión. Por eso se ha elegido un \textbf{control en velocidad con embrague}: mientras se mantiene
-pulsado el botón trasero del stylus (o la barra espaciadora), la posición del stylus en el momento de
+pulsado el botón delantero del stylus (o la barra espaciadora), la posición del stylus en el momento de
 pulsar pasa a ser la referencia $\vect p_{ref}$, y el robot se mueve con una velocidad proporcional al
 desplazamiento respecto a ella:
 \begin{ecuacion}
@@ -162,8 +162,9 @@ desplazamiento respecto a ella:
 \]
 \end{ecuacion}
 con $K = 2$~s$^{-1}$, zona muerta $\delta = 5$~mm, $v_{max} = 0{,}10$~m/s (tope absoluto 0,2~m/s) y
-$\mathbf A$ la matriz de ejes de la Práctica~3 ($X_{robot} = -x_{omni}$, $Y_{robot} = z_{omni}$,
-$Z_{robot} = y_{omni}$). Los signos $s_i$ se invierten con las teclas 1/2/3. Al soltar el botón, el robot
+$\mathbf A$ la matriz que pasa de los ejes del Omni a los del robot. Con el operador detrás del robot se
+usa $X_{robot} = -z_{omni}$, $Y_{robot} = -x_{omni}$ y $Z_{robot} = y_{omni}$: empujar el stylus hacia
+delante aleja la pinza, y moverlo a la derecha la lleva a la derecha. Los signos $s_i$ se invierten con las teclas 1/2/3. Al soltar el botón, el robot
 se para; el operador puede recolocar la mano y volver a pulsar sin que el robot salte (por eso se habla
 de \emph{embrague}). El botón también hace de \textbf{hombre muerto}.
 
@@ -184,22 +185,54 @@ donde $\vect r_i$ son las columnas de la rotación actual. A 180° este error se
 al revés, así que en ese caso se fuerza el giro alrededor del eje $x$ de la pinza. Durante la
 teleoperación el Omni solo da traslaciones y la orientación se mantiene hacia abajo (tecla O).
 
-\subsection{Reflejo de contacto}
-Con control en velocidad y objetos estáticos, el robot sigue apretando mientras el operador pide
-avanzar, y en simulación se midieron fuerzas de 50 a 130~N. Para evitarlo, el lado remoto aplica un
-\textbf{reflejo local} (sin retardo): si la fuerza filtrada del entorno $\vect F_e$ supera 1,5~N, se
-quita la componente de la velocidad que va contra ella y, si pasa de 5~N, la pinza retrocede con una
-admitancia:
+\subsection{Control del contacto}\label{sec:contacto}
+Con control en velocidad y objetos rígidos, el robot sigue apretando mientras el operador pide avanzar,
+y en simulación se midieron fuerzas de 50 a 130~N. La primera solución fue un \textbf{reflejo por umbral}:
+por encima de 1,5~N se quitaba la componente de la velocidad que iba contra el objeto y, por encima de 5~N,
+la pinza cedía. Evitaba seguir apretando, pero conmutaba continuamente entre avanzar y ceder, y la fuerza
+oscilaba entre unos 2 y 40~N.
+
+La versión final (\texttt{control\_fuerza.py}) lo sustituye por un \textbf{control híbrido
+fuerza/velocidad}, que se calcula en el lado remoto, sin retardo. Con $\vect F_e$ la fuerza del entorno
+filtrada y $\vect u = \vect F_e/\|\vect F_e\|$ la normal de contacto, a partir de 1~N la velocidad se
+separa en dos componentes:
 \begin{ecuacion}
 \[
-\vect u = \frac{\vect F_e}{\|\vect F_e\|}, \quad
-\dot{\vect x} \leftarrow \dot{\vect x} - \min(0,\, \dot{\vect x}\cdot\vect u)\,\vect u
- + \min\!\big(0{,}02,\; 6\cdot10^{-4}\,(\|\vect F_e\| - 5)\big)\,\vect u
+\dot{\vect x} = \underbrace{\dot{\vect x}_m - (\dot{\vect x}_m\cdot\vect u)\,\vect u}_{\text{tangencial: velocidad}}
+ + \underbrace{K_f\,\big(\|\vect F_e\| - F_d\big)\,\vect u}_{\text{normal: fuerza}}, \qquad
+F_d = \min\!\big(15~\text{N},\; C\,\max(0,\,-\dot{\vect x}_m\cdot\vect u)\big)
 \]
 \end{ecuacion}
-Con el reflejo, la fuerza de contacto queda en unos pocos newtons y el robot se puede seguir moviendo
-en paralelo a la superficie o alejándose de ella. En el laboratorio se comprobó con el Omni real que el
-robot se para al llegar de lado a la esfera.
+con $K_f = 0{,}002$~(m/s)/N y $C = 100$~N/(m/s). Así, el operador desliza libremente por la superficie y
+decide la fuerza con lo que empuja el stylus: pedir 5~cm/s contra el objeto equivale a una fuerza deseada
+de 5~N. Si deja de empujar, $F_d = 0$ y el robot se despega. El acercamiento en contacto se limita a
+4~mm/s, porque los objetos simulados son muy rígidos. Si el operador se aleja, se respeta su velocidad.
+
+Este control necesita la tara del sensor y se desactiva con la pinza cerrada, ya que entonces el peso del
+objeto sujeto se confundiría con un contacto: en el laboratorio frenaba la subida a unos 4~mm/s.
+
+\subsection{Agarre y topes articulares}
+Durante las pruebas con el Omni real aparecieron dos problemas que se resolvieron en el lado remoto:
+\begin{itemize}
+  \item \textbf{Agarre} (\texttt{agarre.py}). La pinza se controla en posición, así que al cerrar sobre un
+        objeto los dedos seguían hundiéndose en él hasta que se escapaba. Ahora se detecta que el dedo se
+        frena ($<$0,04~rad/s) aunque la orden pida seguir cerrando, y la orden se congela 0,03~rad más allá
+        de ese punto. La interfaz indica «OBJETO SUJETO».
+  \item \textbf{Topes articulares} (\texttt{guardia\_topes.py}). El controlador de la simulación no tiene en
+        cuenta los límites de las articulaciones: si \texttt{joint\_6} llegaba a su tope, la pinza se torcía.
+        Con el mismo Jacobiano que usa el controlador se calcula la velocidad articular y, a menos de
+        0,25~rad de un tope, se quita la componente que empuja hacia él. El operador ve el aviso de la
+        figura~\ref{fig:tope}. En simulación, al forzar el movimiento hacia el tope, \texttt{joint\_6}
+        conservó un margen de 0,05~rad y la inclinación máxima de la pinza bajó de 6,3° a 1,6°.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{{Figuras/Aviso Joints}.png}
+\caption{Aviso en la interfaz durante la teleoperación con el Omni real: \texttt{joint\_6} está a 0,06~rad
+de su tope y el movimiento se limita.}
+\label{fig:tope}
+\end{figure}
 
 \subsection{Seguridad}
 Se mantienen siempre: hombre muerto; \emph{watchdog} de los datos del Omni (0,3~s) y de las órdenes en el
@@ -217,10 +250,28 @@ velocidades del Omni a velocidades del robot, la fuerza, que es su dual, vuelve 
 \begin{ecuacion}
 \[
 \vect F_{omni} = \operatorname{sat}_{F_{max}}\!\left( G_f\, \mathbf B^{T}\, \frac{\|\vect F_e\| - 1{,}5}{\|\vect F_e\|}\,\vect F_e \right),
-\qquad G_f = 0{,}015~\text{N/N}
+\qquad G_f = 0{,}05~\text{N/N}
 \]
 \end{ecuacion}
 Al tocar un objeto desde arriba, el Omni empuja la mano hacia arriba, es decir, la aleja del objeto.
+
+\subsection{Ajustes tras probar con el Omni real}\label{sec:ajustes}
+La primera sesión con la háptica mostró que unos valores correctos en simulación no bastaban para la mano.
+Se hicieron estos cambios:
+\begin{itemize}
+  \item \textbf{Ganancia y rampa.} Con $G_f = 0{,}015$ y una rampa de 0,6~N/s, la fuerza no se notaba. Se
+        subieron a 0,05 y 2~N/s. Con 4~N/s el driver del Omni se paró por seguridad al superar su velocidad
+        máxima, así que 2~N/s es el límite adoptado.
+  \item \textbf{Contacto continuo} (versión~1). El contacto simulado es rígido y la fuerza medida llega a golpes. Se usa
+        la mayor entre la fuerza medida (descontado el umbral) y la deseada $F_d$ del control de contacto, de modo que se nota
+        una pared y no pulsos sueltos.
+  \item \textbf{Peso del objeto.} Al levantar un objeto, su peso desviaba el stylus y, como se manda
+        velocidad, también el movimiento del robot. Con la pinza cerrada, el peso se resta poco a poco (en
+        1~s) y solo se transmiten los cambios.
+  \item \textbf{Amortiguamiento.} Se añade una fuerza opuesta a la velocidad ordenada,
+        $-c\,\dot{\vect x}_m$, con $c = 1{,}5$~N$\cdot$s/m en vacío y 4,5 con la pinza cerrada. Da sensación de
+        mover el brazo. No se usa en el modo ONDAS, que ya tiene su propio término.
+\end{itemize}
 
 \subsection{Problema del retardo en el lazo háptico}
 Si la fuerza medida llega con un retardo $T$, el operador recibe la reacción de un movimiento que hizo
@@ -288,14 +339,15 @@ también llegan con retardo, como en un robot real. La única excepción es la p
 
 \subsection{Compensación}\label{sec:prediccion}
 \begin{enumerate}
-  \item \textbf{Velocidad máxima adaptada al retardo}: $v_{max,ef} = v_{max} / (1 + RTT / 0{,}25~\text{s})$.
-        Con un RTT de 600~ms el robot va unas 3,4 veces más lento, y lo que avanza «a ciegas» durante un
-        RTT se mantiene acotado.
+  \item \textbf{Velocidad máxima adaptada al retardo}: $v_{max,ef} = \max\big(0{,}025~\text{m/s},\; v_{max} / (1 + RTT / 0{,}6~\text{s})\big)$.
+        Con 300~ms por sentido (RTT de 600~ms), la velocidad máxima baja de 10 a 5~cm/s, y se reduce lo que
+        el robot avanza «a ciegas» durante un RTT. Al principio la constante era 0,25~s, pero con 1000~ms por sentido
+        quedaba en 1~cm/s y, con el Omni real, el robot parecía no moverse.
   \item \textbf{Display predictivo}: la yema predicha es la última yema recibida más la integral de las
         órdenes enviadas después de la última que el robot había aplicado (el robot devuelve en la
-        telemetría el sello de tiempo de esa orden). La interfaz dibuja la yema retardada en azul y la
-        predicha en amarillo.
-  \item \textbf{Reflejos en el lado remoto}: el bloqueo por contacto, la orientación y la posición
+        telemetría el sello de tiempo de esa orden). La interfaz clásica dibuja la yema retardada en azul y la
+        predicha en amarillo; la de cámaras superpone un círculo amarillo al vídeo.
+  \item \textbf{Reflejos en el lado remoto}: el control del contacto, la orientación y la posición
         inicial se calculan junto al robot, con datos sin retardo.
   \item \textbf{Háptica sin retardo en el lazo}: por modelo o con variables de onda.
 \end{enumerate}
@@ -304,14 +356,15 @@ también llegan con retardo, como en un robot real. La única excepción es la p
 \section{Entorno de Gazebo: Objetos}\label{sec:objetos}
 % ==========================================================================
 Los objetos se definen una sola vez en \texttt{objetos\_teleop/objetos.json}, y
-\texttt{crear\_objetos.py} genera su SDF y los crea en Gazebo. Hay cuatro: un cubo fijo de 12~cm, una
-esfera fija de radio 7,5~cm, una esfera pequeña fija de radio 4~cm y un \textbf{cubo móvil} de 5~cm y
-0,1~kg, con rozamiento alto, que se puede empujar o agarrar con la pinza.
+\texttt{crear\_objetos.py} genera su SDF y los crea en Gazebo. Hay cuatro, todos móviles y de un tamaño
+que cabe en la pinza: un cubo azul de 6~cm y 0,15~kg, un cubo verde de 5~cm y 0,1~kg, una esfera roja de
+radio 3,5~cm y 0,1~kg y una esfera amarilla de radio 4~cm y 0,05~kg. En las primeras versiones eran mayores
+y solo se movía uno de los cubos; se cambiaron para poder empujarlos, agarrarlos y levantarlos.
 
 La versión~2 \textbf{no usa posiciones fijas}. El lado remoto lee de Gazebo la geometría de los objetos
 (servicio \texttt{/world/default/scene/info}) y su pose en vivo (topic \texttt{/world/default/pose/info}),
 con las \emph{bindings} de Python de gz-transport, y manda la lista al operador por el canal de vuelta.
-Así, si el cubo móvil se desplaza o se gira, el modelo háptico y las vistas se actualizan, con el mismo
+Así, si un objeto se desplaza o se gira, el modelo háptico y las vistas se actualizan, con el mismo
 retardo que el resto de la telemetría. Si no se puede hablar con Gazebo, se usa el JSON como respaldo, y
 la interfaz indica en todo momento de dónde salen los objetos.
 
@@ -324,29 +377,82 @@ referencia, la velocidad ordenada, el signo y la posición del extremo del robot
 siete articulaciones, la fuerza bruta de la muñeca y la del entorno, y el estado de la háptica. Está
 pensada para usarse con Gazebo a la vista.
 
-\subsection{Versión 2 (opción 2)}
-La figura~\ref{fig:interfaz} muestra la interfaz de la versión~2 (1280$\times$800). En la columna
-izquierda están el estado y el retardo (ida, vuelta, RTT, edad de la telemetría y compensación activa),
-una tabla con la orden y las yemas retardada y predicha, la \textbf{distancia de la yema al objeto más
-cercano} con colores (verde $>$5~cm, amarillo $<$5~cm, rojo $<$1~cm), la telemetría del robot
-(articulaciones, fuerzas, bloqueo y pinza) y la háptica (estado, modo, fuente y fuerza enviada).
-
-A la derecha hay dos vistas ortográficas, superior ($X$-$Y$) y lateral ($X$-$Z$). En ellas se dibujan el
-brazo a partir de la TF, los objetos (el más cercano con borde amarillo), la yema real en azul, la
-predicha en amarillo y la fuerza del entorno como una flecha roja. Con las dos vistas se puede
-posicionar la pinza en 3D sin ver Gazebo, y la vertical hasta el suelo ayuda a juzgar la altura.
+\subsection{Versión 2 con cámaras (opción 2)}\label{sec:camaras}
+La primera interfaz de la versión~2 era completa, pero el profesor la encontró demasiado técnica. Se diseñó
+otra (figura~\ref{fig:camaras}) con una idea: \textbf{ver el robot como lo vería una persona y mostrar solo
+lo necesario}. Es la interfaz principal y se elige con el parámetro \texttt{ui:=camaras}.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\linewidth]{Figuras/v2_retardo300_contacto.png}
-\caption{Interfaz de la versión~2 (opción~2) con 300~ms de retardo por sentido, en contacto con la esfera.}
+\includegraphics[width=\linewidth]{Figuras/v2_interfaz_camaras.png}
+\caption{Interfaz con cámaras (en simulación). La pinza está a 4,4~cm del cubo verde, por lo que el borde,
+la distancia y el objetivo aparecen en ámbar.}
+\label{fig:camaras}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Cámaras.} Una vista general en grande y tres pequeñas: desde el eje $X$, desde el eje $Y$ y
+        desde la pinza. Con un clic (o TAB) cualquiera pasa a verse en grande. Las vistas $X$ e $Y$ sirven
+        para alinear, y la de la pinza, para centrar el agarre.
+  \item \textbf{Distancia al objeto.} Muestra el objeto más cercano, o el que se elija con un clic, con una
+        cifra, una barra y el color del borde: verde, ámbar al acercarse y rojo cuando está muy cerca.
+  \item \textbf{Fuerza de contacto.} Una barra de 0 a 30~N con una marca en 15~N, la fuerza máxima que
+        puede pedir el operador (figura~\ref{fig:barra}).
+  \item \textbf{Estado y acciones.} Si el robot se mueve, el retardo, la pinza y la háptica, con botones para
+        calibrar el sensor, activar la háptica y parar. Una guía breve indica los pasos de arranque.
+  \item \textbf{Datos técnicos.} La posición del Omni y del robot, las articulaciones, las fuerzas y el retardo
+        que pide el enunciado están en secciones desplegables, cerradas por defecto.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.58\linewidth]{Figuras/v3_camaras_fuerza.png}
+\caption{Contacto con el cubo verde en simulación: la barra de fuerza supera la marca de 15~N y se pone en rojo.}
+\label{fig:barra}
+\end{figure}
+
+\paragraph{\textcolor{uablue}{Vídeo y retardo.}} El vídeo es parte de la telemetría, así que llega con el mismo
+retardo que el resto de los datos. Para compensarlo se dibuja encima la posición predicha de la pinza,
+proyectada en cada cámara (figura~\ref{fig:prediccion}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{Figuras/v2_camaras_prediccion_300ms.png}
+\caption{Cámara del eje $X$ con 300~ms por sentido, en simulación. El círculo amarillo marca dónde estará la pinza con las
+órdenes ya enviadas; la imagen todavía la muestra en la posición anterior.}
+\label{fig:prediccion}
+\end{figure}
+
+\paragraph{\textcolor{uablue}{Ancho de banda.}} Cada cámara se puede apagar y se puede elegir el tamaño de captura. Los
+fotogramas se envían en JPEG y solo cuando son nuevos: la vista grande a 30~fps y las pequeñas a 5~fps y
+mitad de tamaño. Con las cuatro cámaras a 640$\times$360 se midieron unos 340~KB/s, frente a unos 22~MB/s sin comprimir.
+
+\paragraph{\textcolor{uablue}{Problemas resueltos.}} Gazebo se cerraba al crear una cámara porque el mundo y el robot
+cargaban cada uno el sistema de sensores; \texttt{lanzar\_sim\_camaras.sh} usa una copia del mundo sin el
+duplicado. Además, las cámaras necesitan la GPU NVIDIA dentro del contenedor. Los tirones iniciales se debían a
+que las llamadas a servicios de Gazebo bloqueaban Python, y se pasaron a otro proceso.
+
+\subsection{Versión 2 con vistas dibujadas}
+Es la primera interfaz de la opción~2, que se mantiene como alternativa cuando no hay GPU
+(figura~\ref{fig:interfaz}). En la columna izquierda están el estado y el retardo, la orden y las yemas
+retardada y predicha, la \textbf{distancia de la yema al objeto más cercano} con colores (verde $>$5~cm,
+amarillo $<$5~cm, rojo $<$1~cm), la telemetría del robot y la háptica.
+
+A la derecha hay dos vistas ortográficas, superior ($X$-$Y$) y lateral ($X$-$Z$). En ellas se dibujan el
+brazo a partir de la TF, los objetos (el más cercano con borde amarillo), la yema real en azul, la
+predicha en amarillo y la fuerza del entorno como una flecha roja.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{Figuras/v2_retardo300_contacto.png}
+\caption{Interfaz con vistas dibujadas, con 300~ms por sentido y en contacto con la esfera (simulación, con los objetos iniciales).}
 \label{fig:interfaz}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.85\linewidth]{Figuras/v2_objetos_gazebo.png}
-\caption{Objetos leídos de Gazebo: el cubo móvil, desplazado y girado 45° en Gazebo, aparece como un
+\includegraphics[width=0.62\linewidth]{Figuras/v2_objetos_gazebo.png}
+\caption{Objetos leídos de Gazebo: el cubo verde, desplazado y girado 45° en Gazebo, aparece como un
 rombo en la vista superior.}
 \label{fig:objetos}
 \end{figure}
@@ -359,15 +465,105 @@ Se distingue entre lo que se ha \textbf{probado con el Omni real} en el laborato
 Gazebo sin ventana dentro del contenedor, sustituyen el Omni por uno falso y llaman directamente a las
 funciones del programa.
 
-\subsection{Con el Omni real}
-\begin{itemize}
-  \item Fases 1--3 de la guía: contenedor, Gazebo, Omni por USB, objetos y movimiento del robot con el
-        Omni usando la versión~1. Se comprobaron los tipos de los topics, que el Omni da metros y qué
-        botón es cada uno.
-  \item Bloqueo por contacto: al acercarse de lado a la esfera, el robot se para y no la atraviesa.
-  \item \pendiente{fases 4 y 5: posición inicial con el Omni real, tara, contacto desde arriba, signo y
-        sensación de la háptica, \texttt{haptic\_max\_force} cómoda; versión~2 sin mirar Gazebo con 0/300/1000~ms}.
-\end{itemize}
+\subsection{Con el Omni real}\label{sec:real}
+Las pruebas se hicieron en el laboratorio, con el Omni conectado por USB y el robot simulado en Gazebo.
+
+\paragraph{\textcolor{uablue}{Movimiento y agarre (versión 1).}} El robot va solo a la posición inicial y después se mueve
+con el Omni. Con el agarre por detección de contacto se levantaron los dos cubos.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.32\linewidth}\centering
+\includegraphics[height=4.5cm]{{Figuras/Robot Moviendose}.png}\caption{Movimiento libre.}\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\linewidth}\centering
+\includegraphics[height=4.5cm]{{Figuras/Cubo Verde cojido}.png}\caption{Cubo verde (0,10~kg).}\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\linewidth}\centering
+\includegraphics[height=4.5cm]{{Figuras/Cubo Azul Cojido}.png}\caption{Cubo azul (0,15~kg).}\end{subfigure}
+\caption{Teleoperación con el Omni real y agarre de los dos cubos.}
+\label{fig:agarre}
+\end{figure}
+
+\paragraph{\textcolor{uablue}{Comprobación del sensor con un peso conocido.}} La pinza vacía pesa 7,14~N (medido antes
+en reposo), así que hacia abajo corresponde a $F_z = -7{,}14$~N. Al sostener cada cubo, la diferencia debe ser su peso. La
+tabla~\ref{tab:peso} y la figura~\ref{fig:peso} muestran que \textbf{coincide con dos decimales}. También es
+coherente el ángulo del dedo: 0,48~rad con el cubo de 5~cm y 0,43~rad con el de 6~cm.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Objeto} & \textbf{Masa (kg)} & \textbf{$F_z$ leída (N)} & \textbf{Diferencia (N)} & \textbf{$mg$ (N)} \\ \midrule
+Cubo verde & 0,10 & $-8{,}12$ & 0,98 & 0,98 \\
+Cubo azul  & 0,15 & $-8{,}61$ & 1,47 & 1,47 \\ \bottomrule
+\end{tabular}
+\caption{Peso de los cubos medido con el sensor de la muñeca, respecto a la pinza vacía ($-7{,}14$~N).}
+\label{tab:peso}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.9\linewidth}\centering
+\includegraphics[width=\linewidth]{{Figuras/Peso cubo verde}.png}\caption{Cubo verde.}\end{subfigure}
+
+\vspace{4pt}
+\begin{subfigure}{0.9\linewidth}\centering
+\includegraphics[width=\linewidth]{{Figuras/Peso Cubo Azul}.png}\caption{Cubo azul.}\end{subfigure}
+\caption{Lecturas de la interfaz al sostener cada cubo, con el aviso «OBJETO SUJETO».}
+\label{fig:peso}
+\end{figure}
+
+\paragraph{\textcolor{uablue}{Fuerza en contacto.}} Se presionó el cubo azul con la pinza cerrada, desde arriba y de lado, sin
+tarar el sensor (figura~\ref{fig:fuerzas}). Desde arriba, $F_z$ pasó de $-7{,}14$ a $+102{,}17$~N: el cubo queda
+atrapado contra el suelo y el robot lo aprieta con unos \textbf{109~N}. De lado, la lectura fue
+$(-1{,}38;\,0{,}01;\,-6{,}49)$~N, una diferencia de solo 1,5~N, porque el cubo no está fijo y se puede
+desplazar. En estas capturas el control del contacto no actuaba, ya que necesita la tara y la pinza abierta.
+El primer caso muestra \textbf{por qué hace falta limitar la fuerza} (sección~\ref{sec:contacto}).
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.48\linewidth}\centering
+\includegraphics[height=5cm]{{Figuras/Fuerza desde Arriba gazebo}.png}\\[3pt]
+\includegraphics[width=\linewidth]{{Figuras/Fuerza desde Arriba}.png}\caption{Desde arriba.}\end{subfigure}\hfill
+\begin{subfigure}[t]{0.48\linewidth}\centering
+\includegraphics[height=5cm]{{Figuras/Fuerza Lateral Gazebo}.png}\\[3pt]
+\includegraphics[width=\linewidth]{{Figuras/Fuerza Lateral}.png}\caption{De lado.}\end{subfigure}
+\caption{Contacto con el cubo azul y lectura del sensor en la interfaz (valores sin tarar).}
+\label{fig:fuerzas}
+\end{figure}
+
+\paragraph{\textcolor{uablue}{Háptica.}} Con los ajustes de la sección~\ref{sec:ajustes} y la versión~1, el operador nota el contacto y la
+resistencia al mover el brazo, también con un objeto agarrado. La valoración es cualitativa: no se midió la fuerza real en la mano.
+
+\paragraph{\textcolor{uablue}{Versión 2 sin retardo.}} Se usó la interfaz de vistas dibujadas. La figura~\ref{fig:vistas} compara lo
+que ve el operador con Gazebo: los cuatro objetos están en su sitio y la pinza, sobre el cubo azul, que la
+interfaz marca como el más cercano.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.5\linewidth}\centering
+\includegraphics[height=7cm]{Figuras/Dibujo.png}\caption{Lo que ve el operador.}\end{subfigure}\hfill
+\begin{subfigure}[t]{0.46\linewidth}\centering
+\includegraphics[height=7cm]{Figuras/V2_Gazebo.png}\caption{Gazebo, visto desde el otro lado.}\end{subfigure}
+\caption{Versión~2 con el Omni real y sin retardo: vistas de la interfaz y escena de Gazebo.}
+\label{fig:vistas}
+\end{figure}
+
+\paragraph{\textcolor{uablue}{Versión 2 con retardo.}} Con 300~ms por sentido se puede mover el robot, aunque \textbf{cuesta bastante más
+controlarlo}. Con 1000~ms el robot apenas avanzaba con la compensación inicial; por eso se suavizó (sección~\ref{sec:prediccion}). La
+figura~\ref{fig:retardo_real} muestra la predicción en los dos casos: el círculo amarillo se separa de la yema
+recibida (en azul) en el sentido del movimiento.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.3\linewidth}\centering
+\includegraphics[height=3.6cm]{Figuras/V2_300ms_gazebo.png}\caption{Gazebo, prueba con 300~ms.}\end{subfigure}\hfill
+\begin{subfigure}[t]{0.34\linewidth}\centering
+\includegraphics[width=\linewidth]{Figuras/Dibujo_300ms_buena.png}\caption{Vista superior, 300~ms.}\end{subfigure}\hfill
+\begin{subfigure}[t]{0.34\linewidth}\centering
+\includegraphics[width=\linewidth]{Figuras/Dibujo_1000ms.png}\caption{Vista superior, 1000~ms.}\end{subfigure}
+\caption{Versión~2 con el Omni real y retardo por sentido. Las capturas son de momentos distintos.}
+\label{fig:retardo_real}
+\end{figure}
 
 \subsection{En simulación}
 \input{resultados_sim.tex}
@@ -379,17 +575,21 @@ funciones del programa.
 \section{Conclusiones y Trabajo Futuro}
 % ==========================================================================
 \begin{itemize}
-  \item El control en velocidad con embrague, el hombre muerto y el reflejo de contacto local permiten
-        manejar un robot con mucho más alcance que el Omni sin que apriete los objetos con fuerzas
-        excesivas.
-  \item La separación en lado operador y lado remoto obliga a decidir qué va en cada sitio: los
-        reflejos van junto al robot, y la predicción y la háptica, junto al operador. Esto hace que el
-        sistema siga siendo usable con retardos de cientos de milisegundos.
-  \item La interfaz de la versión~2 permite operar sin ver Gazebo (opción~2): las vistas superior y
-        lateral, la distancia al objeto y la yema predicha sustituyen a la visión directa.
-  \item Trabajo futuro: probar el operador y el robot en \textbf{dos ordenadores} (misma red y mismo
-        \texttt{ROS\_DOMAIN\_ID}); en ese caso los dos lados de la versión~2 serían dos nodos y el canal
-        sería la propia red.
+  \item El control en velocidad con embrague permite manejar con el Omni un robot con mucho más alcance. Con
+        él se movió el brazo y se levantaron objetos con el dispositivo real.
+  \item El sensor de la muñeca es fiable: midió el peso de los dos cubos con dos decimales. La dificultad está
+        en el contacto rígido, que en simulación produce golpes. El control híbrido ajusta la fuerza
+        a lo que empuja el operador, pero no elimina los picos del impacto.
+  \item La háptica se tuvo que ajustar con una persona: valores que en simulación parecían correctos no se
+        notaban en la mano, y otros demasiado bruscos paraban el dispositivo.
+  \item Separar el lado operador del remoto obliga a decidir qué va en cada sitio: el control del
+        contacto, junto al robot; la predicción y la háptica por modelo, junto al operador. Con 300~ms por sentido se puede
+        operar, aunque con más esfuerzo.
+  \item La interfaz con cámaras permite operar sin la ventana de Gazebo (opción~2) y deja los datos técnicos en
+        segundo plano.
+  \item \textbf{Trabajo futuro}: reducir los picos de impacto,
+        repetir la comparativa de los modos hápticos con usuarios y ejecutar el operador y el robot en \textbf{dos
+        ordenadores}. Esto último solo se ha ensayado con dos contenedores conectados en red.
 \end{itemize}
 
 % ==========================================================================
@@ -401,8 +601,8 @@ funciones del programa.
 \begin{tabular}{@{}ll@{}}
 \toprule
 \textbf{Tecla / botón} & \textbf{Acción} \\ \midrule
-Botón trasero / ESPACIO (mantener) & Mover (hombre muerto); fija la referencia \\
-Botón delantero & Pinza abierta/cerrada (con rampa) \\
+Botón delantero / ESPACIO (mantener) & Mover (hombre muerto); fija la referencia \\
+Botón trasero & Pinza abierta/cerrada (con rampa) \\
 F / G & Abrir / cerrar la pinza poco a poco \\
 I & Ir a la posición inicial (pinza hacia abajo) \\
 O & Mantener la pinza hacia abajo \\
@@ -411,20 +611,31 @@ B & Tarar la fuerza (quieto y sin contacto) \\
 H & Armar/desarmar la háptica \\
 M & Modo háptico: AUTO / MODELO / SENSOR / ONDAS \\
 1 / 2 / 3 & Invertir el eje X / Y / Z \\
+TAB / clic en una cámara & Cambiar la cámara grande (interfaz con cámaras) \\
 + / $-$ & Retardo por sentido ($\pm$50~ms) \\
 ESC & Parada de emergencia, fuerza cero y salir \\ \bottomrule
 \end{tabular}
 \caption{Controles de la versión~2.}
 \end{table}
 
-\noindent Arranque (dentro del contenedor, cada orden en un terminal):
+\noindent Arranque completo desde el equipo, con un solo terminal (Gazebo, objetos, Omni e interfaz con cámaras):
 \begin{lstlisting}[language=bash]
-ros2 launch gen3_ft_sim gen3_ft_sim.launch.py robot_type:=gen3 dof:=7 \
-     gripper:=robotiq_2f_140 use_force_torque:=true
-cd /teleoperacion/phantom && ./start_omni_USB.sh && ros2 run sensable_phantom sensable_phantom
-bash /alumno/objetos_teleop/anadir_objetos.sh
-python3 /alumno/teleop_omni_kinova_p4_v2.py --ros-args -p enable_haptics:=true \
-     -p haptic_max_force:=0.4 [-p delay_ms:=300] [-p haptic_mode:=ONDAS]
+cd ~/Teleoperacion/practica4-teleoperacion
+bash lanzar_practica4.sh
+\end{lstlisting}
+
+\noindent Arranque manual (dentro del contenedor, cada bloque en un terminal):
+\begin{lstlisting}[language=bash]
+# 1. Gazebo, preparado para las camaras
+bash /alumno/practica4-teleoperacion/lanzar_sim_camaras.sh
+# 2. Phantom Omni
+cd /teleoperacion/phantom && ./start_omni_USB.sh
+ros2 run sensable_phantom sensable_phantom
+# 3. Objetos
+bash /alumno/practica4-teleoperacion/objetos_teleop/anadir_objetos.sh
+# 4. Interfaz (opcional: -p delay_ms:=300  -p haptic_mode:=ONDAS)
+python3 /alumno/practica4-teleoperacion/teleop_omni_kinova_p4_v2.py --ros-args \
+     -p ui:=camaras -p enable_haptics:=true -p haptic_max_force:=0.5
 \end{lstlisting}
 
 \end{document}
