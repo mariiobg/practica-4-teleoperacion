@@ -14,7 +14,7 @@ RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE="$(cd "${TELEOP_HOST:-$HOME/Teleoperacion}" 2>/dev/null && pwd)"
 D="/alumno${RAIZ#"$BASE"}"
 P=/tmp/p4panel                       # dentro del contenedor: PIDs y registros
-SRC='source /opt/ros/jazzy/setup.bash; source /teleoperacion/kinova/install/setup.bash; source /teleoperacion/control/install/setup.bash'
+SRC='source /opt/ros/jazzy/setup.bash; source /teleoperacion/phantom/install/setup.bash; source /teleoperacion/kinova/install/setup.bash; source /teleoperacion/control/install/setup.bash'
 # Solo para Gazebo: que las cámaras se dibujen con la NVIDIA.
 GPU=(-e NVIDIA_DRIVER_CAPABILITIES=all -e __NV_PRIME_RENDER_OFFLOAD=1 -e __GLX_VENDOR_LIBRARY_NAME=nvidia)
 
